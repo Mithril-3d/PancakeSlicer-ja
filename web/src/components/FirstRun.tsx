@@ -1,4 +1,5 @@
 import { openUrlImport } from '../url-import';
+import { useT } from '../i18n';
 import { UrlImportInline } from './UrlImport';
 import { preferenceText, savePreferences, savedPreferencesSnapshot, subscribeSavedPreferences, usePreference } from '../saved-preferences';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -71,6 +72,8 @@ function warmVariants(variants: Variant[]) {
 }
 const LONG_PRESS_MS = 450;
 function Sample({ label, variants }: SampleDef) {
+  const t = useT();
+  const displayLabel = t(label);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [shown, setShown] = useState(0);
   const picked = useRef(false), chip = useRef<HTMLButtonElement>(null), card = useRef<HTMLDivElement>(null);
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; long: boolean }>({ long: false });
@@ -100,20 +103,20 @@ function Sample({ label, variants }: SampleDef) {
         onPointerDown={(e) => { press.current.long = false; if (e.pointerType === 'touch') press.current.timer = setTimeout(() => { press.current.long = true; picked.current = false; show(); }, LONG_PRESS_MS); }}
         onPointerUp={endPress} onPointerCancel={endPress} onContextMenu={(e) => { if (press.current.long) e.preventDefault(); }}
         onKeyDown={(e) => { if (steps && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); picked.current = false; show(); requestAnimationFrame(() => segments()[0]?.focus()); } }}
-        onClick={() => { if (press.current.long) press.current.long = false; else void pick(variants[0]); }}>{label}</button>
+        onClick={() => { if (press.current.long) press.current.long = false; else void pick(variants[0]); }}>{displayLabel}</button>
     </HoverCard.Trigger>
     <HoverCard.Content ref={card} className="fr-preview" side="top" sideOffset={8} collisionPadding={8}
       onBlur={(e) => { const to = e.relatedTarget as Node | null; if (!e.currentTarget.contains(to) && to !== chip.current) setOpen(false); }}>
       <div className="sample-preview" aria-hidden style={{ backgroundImage: `url(${variants[shown].preview})` }} />
       {steps &&
-        <div className="seg" role="group" aria-label={`${label} top slope`}
+        <div className="seg" role="group" aria-label={`${displayLabel}`}
           onKeyDown={(e) => {
             const all = segments(), i = all.indexOf(document.activeElement as HTMLButtonElement);
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]?.focus(); }
             else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); chip.current?.focus(); }
           }}>
           {variants.map((v, i) => <button key={v.file} type="button" tabIndex={i === shown ? 0 : -1} className={i === shown ? 'on' : undefined}
-            aria-label={`Add ${label}, ${v.slope}° top slope`} onPointerEnter={() => setShown(i)} onFocus={() => setShown(i)}
+            aria-label={`${displayLabel} ${v.slope}°`} onPointerEnter={() => setShown(i)} onFocus={() => setShown(i)}
             onClick={() => void pick(v)}>{v.slope}°</button>)}
         </div>}
     </HoverCard.Content>
@@ -124,20 +127,21 @@ function Sample({ label, variants }: SampleDef) {
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 function DropZone() {
+  const t = useT();
   useEffect(warmSamples, []);
   return (
     <div className="fr-drop">
-      <div className="fr-drop-title">Drop a model</div>
+      <div className="fr-drop-title">{t('Drop a model')}</div>
       <div className="fr-actions">
         <button type="button" className="btn-primary fr-add" onClick={openFileDialog}>
-          Add model<kbd>{MOD}I</kbd>
+          {t('Add model')}<kbd>{MOD}I</kbd>
         </button>
-        <button type="button" className="btn-ghost" onClick={openProjectDialog}>Open project</button>
-        <button type="button" className="btn-ghost" onClick={() => openUrlImport('', true)}>From URL</button>
+        <button type="button" className="btn-ghost" onClick={openProjectDialog}>{t('Open project')}</button>
+        <button type="button" className="btn-ghost" onClick={() => openUrlImport('', true)}>{t('From URL')}</button>
       </div>
       <UrlImportInline />
       <div className="fr-samples">
-        <span>or try</span>
+        <span>{t('or try')}</span>
         {SAMPLES.map((s) => <Sample key={s.label} {...s} />)}
       </div>
     </div>

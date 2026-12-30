@@ -1,3 +1,4 @@
+import { tModeLabel, useT } from '../i18n';
 import { Check } from './Check';
 import { MODE_LABELS } from '../nonplanar-mode';
 import { Dropdown } from './Dropdown';
@@ -38,10 +39,11 @@ function compactWeight(g: number): string {
 const folds: Record<string, boolean> = { key: true, curved: true, objects: true, show: false };
 
 export function Fold({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const t = useT();
   const [open, setOpen] = useState(folds[id] ?? true);
   return (
     <details className="lg-fold" open={open} onToggle={(e) => { folds[id] = e.currentTarget.open; setOpen(e.currentTarget.open); }}>
-      <summary>{title}</summary>
+      <summary>{t(title)}</summary>
       {open && children}
     </details>
   );
@@ -52,6 +54,7 @@ function Swatch({ c }: { c: RGB }) {
 }
 
 function RangeRows({ range, decimals, title }: { range: ColorRange | undefined; decimals: number; title?: string }) {
+  const t = useT();
   if (!range) return null;
   const values = range.values();
   const rows = values.length === 2
@@ -59,7 +62,7 @@ function RangeRows({ range, decimals, title }: { range: ColorRange | undefined; 
     : values.map((v, i) => [v, i] as [number, number]).reverse();
   return (
     <>
-      {title && <div className="lg-sec label-caps">{title}</div>}
+      {title && <div className="lg-sec label-caps">{t(title)}</div>}
       <div className="lg-scale">
         {rows.map(([v, i], k) => (
           <div className="lg-row" key={k}>
@@ -104,6 +107,7 @@ export const Legend = memo(function Legend(props: {
   headAction?: ReactNode;
   preflight?: ReactNode;
 }) {
+  const t = useT();
   const { data: d, ui, setUi, ranges } = props;
   const [open, setOpen] = useState(true);
   const panel = useRef<HTMLDivElement>(null);
@@ -167,19 +171,19 @@ export const Legend = memo(function Legend(props: {
     switch (ui.view) {
       case 'feature':
         return (
-          <div className="lg-roles" role="group" aria-label="Line types">
+          <div className="lg-roles" role="group" aria-label={t('Line types')}>
             {ROLE_NAMES.map((name, r) => (d.roleTime[r] > 0 || d.roleFilament[r] > 0) && (
               <button key={r} type="button" className="lg-role-row" aria-pressed={!ui.vis.hiddenRoles.has(r)} onClick={() => toggleRole(r)}
                 onMouseEnter={() => focusRole(r)} onMouseLeave={() => focusRole(null)} onFocus={() => focusRole(r)} onBlur={() => focusRole(null)}>
-                <Swatch c={ROLE_COLORS[r]} /><span className="lg-role-name">{name}</span><span className="lg-role-time">{d.roleTime[r] > 0 ? spacedTime(d.roleTime[r]) : ''}</span><span className="lg-role-weight">{lineWeight(roleGrams[r])}</span>
+                <Swatch c={ROLE_COLORS[r]} /><span className="lg-role-name">{t(name)}</span><span className="lg-role-time">{d.roleTime[r] > 0 ? spacedTime(d.roleTime[r]) : ''}</span><span className="lg-role-weight">{lineWeight(roleGrams[r])}</span>
               </button>
             ))}
             {d.travelTime > 0 && (
               <button type="button" className="lg-role-row" aria-pressed={!!ui.vis.travel} onClick={() => toggle('travel')}>
-                <Swatch c={OPTION_COLORS.travel} /><span className="lg-role-name">Travel</span><span className="lg-role-time">{spacedTime(d.travelTime)}</span><span />
+                <Swatch c={OPTION_COLORS.travel} /><span className="lg-role-name">{t('Travel')}</span><span className="lg-role-time">{spacedTime(d.travelTime)}</span><span />
               </button>
             )}
-            {prepare > 0 && <div className="lg-role-row fixed"><span /><span className="lg-role-name">Prepare</span><span className="lg-role-time">{spacedTime(prepare)}</span><span /></div>}
+            {prepare > 0 && <div className="lg-role-row fixed"><span /><span className="lg-role-name">{t('Prepare')}</span><span className="lg-role-time">{spacedTime(prepare)}</span><span /></div>}
           </div>
         );
       case 'height': return <RangeRows range={ranges?.height} decimals={2} />;
@@ -244,15 +248,15 @@ export const Legend = memo(function Legend(props: {
   return (
     <div ref={panel} className={open ? 'legend' : 'legend closed'} aria-label="Legend">
       <div className="lg-head">
-        <Dropdown className="lg-view" aria-label="Color scheme" value={ui.view} onValueChange={(next) => setUi((u) => ({ ...u, view: next as ViewType }))} options={[...VIEW_TYPES.filter((v) => d.header?.extended || canExtend(d) || !EXTENDED_VIEWS.has(v.key)).map((v) => ({ value: v.key, label: v.label }))]} />
+        <Dropdown className="lg-view" aria-label={t('Color scheme')} value={ui.view} onValueChange={(next) => setUi((u) => ({ ...u, view: next as ViewType }))} options={[...VIEW_TYPES.filter((v) => d.header?.extended || canExtend(d) || !EXTENDED_VIEWS.has(v.key)).map((v) => ({ value: v.key, label: t(v.label) }))]} />
         {props.headAction}
-        <button type="button" className="lg-collapse" aria-expanded={open} aria-label={open ? 'Fold legend' : 'Open legend'} onClick={() => setOpen(!open)}> {open ? <Caret dir="up" /> : 'Show'}</button>
+        <button type="button" className="lg-collapse" aria-expanded={open} aria-label={t(open ? 'Fold legend' : 'Open legend')} onClick={() => setOpen(!open)}> {open ? <Caret dir="up" /> : t('Show')}</button>
       </div>
       {props.summary ?? (
         <div className="lg-summary">
-          <div className="lg-stat"><span className="lg-stat-v">{spacedTime(total)}</span><span className="lg-stat-k">Print time</span></div>
-          <div className="lg-stat"><span className="lg-stat-v">{spacedWeight(totalG)}</span><span className="lg-stat-k">Filament{totalMm > 0 && <><Sep/>{(totalMm / 1000).toFixed(2)} m</>}</span></div>
-          {!!printStats?.total_toolchanges && <div className="lg-stat"><span className="lg-stat-v">{printStats.total_toolchanges}</span><span className="lg-stat-k">{manualSwap ? 'Pauses' : 'Filament changes'}</span></div>}
+          <div className="lg-stat"><span className="lg-stat-v">{spacedTime(total)}</span><span className="lg-stat-k">{t('Print time')}</span></div>
+          <div className="lg-stat"><span className="lg-stat-v">{spacedWeight(totalG)}</span><span className="lg-stat-k">{t('Filament')}{totalMm > 0 && <><Sep/>{(totalMm / 1000).toFixed(2)} m</>}</span></div>
+          {!!printStats?.total_toolchanges && <div className="lg-stat"><span className="lg-stat-v">{printStats.total_toolchanges}</span><span className="lg-stat-k">{t(manualSwap ? 'Pauses' : 'Filament changes')}</span></div>}
         </div>
       )}
       {open && (
@@ -270,12 +274,12 @@ export const Legend = memo(function Legend(props: {
                   {options.map(([k, label, c]) => (
                     <label key={k} className="lg-opt">
                       <Check checked={ui.vis[k] as boolean} onCheckedChange={() => toggle(k)} />
-                      <Swatch c={c} />{label}
+                      <Swatch c={c} />{t(label)}
                     </label>
                   ))}
                   <label className="lg-opt">
                     <Check checked={ui.shells} onCheckedChange={() => setUi((u) => ({ ...u, shells: !u.shells }))} />
-                    <span className="lg-swatch blank" />Shells
+                    <span className="lg-swatch blank" />{t('Shells')}
                   </label>
                 </div>
               </Fold>
@@ -295,14 +299,15 @@ export const Legend = memo(function Legend(props: {
 });
 
 function VisibleLinesKey({ d }: { d: PreviewData }) {
+  const t = useT();
   const lines = d.computeVisibleLines();
-  if (!lines) return <div className="lg-row" role="status">Loading…</div>;
+  if (!lines) return <div className="lg-row" role="status">{t('Loading…')}</div>;
   return (
     <>
-      <div className="lg-sec label-caps">Change from the layer below (%)</div>
+      <div className="lg-sec label-caps">{t('Change from the layer below (%)')}</div>
       {[...LINE_CHANGES].reverse().map((c) => <div className="lg-row" key={c.label}><Swatch c={c.color} /><span className="lg-num">{c.label}</span></div>)}
-      <div className="lg-sec label-caps">Most visible</div>
-      {lines.worst.length === 0 && <div className="lg-row lg-dim">None</div>}
+      <div className="lg-sec label-caps">{t('Most visible')}</div>
+      {lines.worst.length === 0 && <div className="lg-row lg-dim">{t('None')}</div>}
       <div className="lg-roles lg-lines">
         {lines.worst.map((l) => (
           <button key={l.move} type="button" className="lg-role-row" onClick={() => jumpToMove(l.move)}>
@@ -315,6 +320,7 @@ function VisibleLinesKey({ d }: { d: PreviewData }) {
 }
 
 function NonplanarKey({ d, ui, setUi, ranges, mode }: { d: PreviewData; ui: PreviewUi; setUi(f: (u: PreviewUi) => PreviewUi): void; ranges: Ranges | null; mode?: string }) {
+  const t = useT();
   const st = d.states!;
   const shells = new Set<number>(), bands = new Set<number>(), patches = new Set<number>();
   for (let i = 0; i < st.shell.length; ++i)
@@ -342,18 +348,18 @@ function NonplanarKey({ d, ui, setUi, ranges, mode }: { d: PreviewData; ui: Prev
     for (let k = shellCount - 1; k >= 0; --k) rows.push({ c: ranges ? ranges.shell.colorAt(k) : [0, 0, 0], label: `Shell ${k + 1}` });
   } else if (ui.nonplanar === 'band') rows = indexRows([...bands], 'Band', 'Bands', 'Unbanded');
   else if (ui.nonplanar === 'patch') rows = indexRows([...patches], 'Patch', 'Patches', 'No patch');
-  else if (ui.nonplanar === 'curved') rows = [{ c: CURVED_COLOR, label: (mode && MODE_LABELS[mode]) || 'Curved' }];
+  else if (ui.nonplanar === 'curved') rows = [{ c: CURVED_COLOR, label: mode ? tModeLabel(mode, MODE_LABELS[mode] ?? mode) : t('Curved') }];
   return (
     <div>
-      <Dropdown className="lg-np-by" aria-label="Colour curved passes by" value={NONPLANAR_COLORS.some((c) => c.key === ui.nonplanar) ? ui.nonplanar : 'shell'}
-        onValueChange={(next) => setUi((u) => ({ ...u, nonplanar: next as typeof u.nonplanar }))} options={NONPLANAR_COLORS.map((c) => ({ value: c.key, label: c.label }))} />
-      {shellCount === 0 && <div className="lg-row lg-dim">No curved passes</div>}
+      <Dropdown className="lg-np-by" aria-label={t('Non-planar')} value={NONPLANAR_COLORS.some((c) => c.key === ui.nonplanar) ? ui.nonplanar : 'shell'}
+        onValueChange={(next) => setUi((u) => ({ ...u, nonplanar: next as typeof u.nonplanar }))} options={NONPLANAR_COLORS.map((c) => ({ value: c.key, label: t(c.label) }))} />
+      {shellCount === 0 && <div className="lg-row lg-dim">{t('No curved passes')}</div>}
       {shellCount > 0 && rows.map((r, i) => (
         <div className="lg-row" key={i}><Swatch c={r.c} /><span>{r.label}</span></div>
       ))}
       {shellCount > 0 && ui.nonplanar === 'bead_height' && <RangeRows range={ranges?.beadHeight} decimals={2} title="Bead height (mm)" />}
       {shellCount > 0 && ui.nonplanar === 'slope' && <RangeRows range={ranges?.slope} decimals={0} title="Surface slope (°)" />}
-      <div className="lg-row"><Swatch c={NONPLANAR_PLANAR_COLOR} /><span>Planar</span></div>
+      <div className="lg-row"><Swatch c={NONPLANAR_PLANAR_COLOR} /><span>{t('Planar')}</span></div>
     </div>
   );
 }

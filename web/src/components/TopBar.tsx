@@ -3,6 +3,7 @@ import { CALIBRATION_RUNS, latestCalibration } from '../calibration-result';
 import { usePreference } from '../saved-preferences';
 import { hasPrintableObjects } from '../slice-input';
 import { openUrlImport } from '../url-import';
+import { useT } from '../i18n';
 import { openLibrary } from '../navigation';
 import { openSettings } from '../app-settings/open';
 import { useExportFormat } from '../export-format';
@@ -69,6 +70,7 @@ const ArchiveDialog = preloadable(() => import('./ArchiveDialog'));
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
 
 export const TopBar = memo(function TopBar() {
+  const t = useT();
   useSyncExternalStore(subscribeCamera, cameraSnapshot);
   const view = useViewOptions();
   const nonplanarView = useNonplanarView();
@@ -211,10 +213,10 @@ export const TopBar = memo(function TopBar() {
         ]}];
   return <header className="topbar compact-topbar">
     <div className="topbar-project-context"><MenuButton className="app-menu-button" label="Application menu" items={appItems}><img src={appUrl('/logo.svg')} width={20} height={20} alt="" draggable={false} decoding="sync"/><Caret className="app-menu-caret"/></MenuButton>
-    <span className="projects-menu"><button type="button" className="menu-title projects-button" {...preloadOn('projects')} onClick={showProjects}>Projects</button><MenuButton className="menu-title projects-recent" label="Recent projects" items={recent}><Caret/></MenuButton></span>
+    <span className="projects-menu"><button type="button" className="menu-title projects-button" {...preloadOn('projects')} onClick={showProjects}>{t('Projects')}</button><MenuButton className="menu-title projects-recent" label="Recent projects" items={recent}><Caret/></MenuButton></span>
     <Menu title="File" items={fileItems}/>
-    <button type="button" className="menu-title settings-button" aria-pressed={tab === 'settings'} {...preloadOn('settings')} onClick={() => openSettings()}>Settings</button>
-    {update && <button type="button" className="update-pill" aria-label={`Update available: v${update.version}`} onClick={() => openUpdate(update)}><span>Update</span></button>}
+    <button type="button" className="menu-title settings-button" aria-pressed={tab === 'settings'} {...preloadOn('settings')} onClick={() => openSettings()}>{t('Settings')}</button>
+    {update && <button type="button" className="update-pill" aria-label={`Update available: v${update.version}`} onClick={() => openUpdate(update)}><span>{t('Update')}</span></button>}
     </div>
     {(DEMO || mock) && <span className="mock-badge">Demo</span>}
     {DEMO && <SampleSliceLabel/>}
@@ -233,6 +235,7 @@ const roomy = window.matchMedia('(min-width: 1440px)');
 const followRoomy = (l: () => void) => { roomy.addEventListener('change', l); return () => roomy.removeEventListener('change', l); };
 
 export function TabBar() {
+  const t = useT();
   const tab = useStore((s) => s.tab);
   const job = useStore((s) => s.job);
   const hasObjects = useStore(hasPrintableObjects);
@@ -274,18 +277,18 @@ export function TabBar() {
   ];
   return (
     <div className="tabbar">
-      <div className="seg slant-seg view-switch" role="group" aria-label="View">
-        <button type="button" aria-label="Prepare" aria-pressed={tab === 'prepare'} className="view-tab" onClick={() => setState({ tab: 'prepare' })}>
-          <span>Prepare</span>
+      <div className="seg slant-seg view-switch" role="group" aria-label={t('View')}>
+        <button type="button" aria-label={t('Prepare')} aria-pressed={tab === 'prepare'} className="view-tab" onClick={() => setState({ tab: 'prepare' })}>
+          <span>{t('Prepare')}</span>
         </button>
-        <button type="button" aria-label="Preview" aria-pressed={tab === 'preview'} className="view-tab" {...preloadOn('preview')} onClick={openPreview}>
-          <span>Preview</span>
+        <button type="button" aria-label={t('Preview')} aria-pressed={tab === 'preview'} className="view-tab" {...preloadOn('preview')} onClick={openPreview}>
+          <span>{t('Preview')}</span>
         </button>
-        <button type="button" aria-label="Device" aria-pressed={tab === 'device'} className="view-tab" {...preloadOn('device')} onClick={() => setState({ tab: 'device' })}>
-          <span>Device</span>
+        <button type="button" aria-label={t('Device')} aria-pressed={tab === 'device'} className="view-tab" {...preloadOn('device')} onClick={() => setState({ tab: 'device' })}>
+          <span>{t('Device')}</span>
         </button>
-        <button type="button" aria-label="Library" aria-pressed={tab === 'library'} className="view-tab" {...preloadOn('library')} onClick={() => setState({ tab: 'library' })}>
-          <span>Library</span>
+        <button type="button" aria-label={t('Library')} aria-pressed={tab === 'library'} className="view-tab" {...preloadOn('library')} onClick={() => setState({ tab: 'library' })}>
+          <span>{t('Library')}</span>
         </button>
       </div>
       <div className="title-zone"><ProjectTitle/></div>
@@ -293,23 +296,23 @@ export function TabBar() {
       <div className="tabbar-actions">
         {undecided && !DEMO && <span className="demo-result-notice" role="note" data-offer-undecided>{OFFER_UNDECIDED}</span>}
         {DEMO ? <><span className="demo-result-notice" role="note">{NO_ENGINE}</span>
-          <button className={sliceClass} disabled>{tier === 'phone' ? 'Slice' : 'Slice plate'}</button></> : <>
+          <button className={sliceClass} disabled>{t(tier === 'phone' ? 'Slice' : 'Slice plate')}</button></> : <>
         {allSlice ? (
-          <button className={sliceClass} style={progress} disabled={!printer || busy} onClick={() => void sliceAll()}>Slice all</button>
+          <button className={sliceClass} style={progress} disabled={!printer || busy} onClick={() => void sliceAll()}>{t('Slice all')}</button>
         ) : (
           <button className={sliceClass} style={progress} disabled={!hasObjects || !printer || busy || !!outside} onClick={() => void slice()}>
-            {tier === 'phone' ? 'Slice' : 'Slice plate'}
+            {t(tier === 'phone' ? 'Slice' : 'Slice plate')}
           </button>
         )}
         {!folded && <SideOptions className={ready ? 'btn' : 'btn-primary'} options={wide && plates ? ['Slice all', 'Slice plate'] : []} value={sliceMode}
           onChange={(v) => { setSliceMode(v); if (v === 'Slice all') void sliceAll(); else void slice(); }}
           actions={[...sliceSend, sliceMethods, strength]} disabled={!printer || busy || (!plates && !hasObjects)} />}
-        {!allSlice && inlineCompare && changed && <button className="btn slant" disabled={!printer || busy || !!outside} onClick={compareSlice}>Slice and compare</button>}
+        {!allSlice && inlineCompare && changed && <button className="btn slant" disabled={!printer || busy || !!outside} onClick={compareSlice}>{t('Slice and compare')}</button>}
         {!folded && <span className="export-actions" data-output>{allExport ? (
-          <button className={exportClass} disabled={!exportAllEnabled} onClick={() => void exportAll()}>Export all sliced plates</button>
+          <button className={exportClass} disabled={!exportAllEnabled} onClick={() => void exportAll()}>{t('Export all sliced plates')}</button>
         ) : (
           <button className={exportClass} disabled={!exportEnabled} onClick={() => void download()}>
-            {exportLabel}
+            {t(exportLabel)}
           </button>
         )}
         {((wide && plates) || native === 'gcode.3mf') && <SideOptions className={ready ? 'btn-primary' : 'btn'}
@@ -320,7 +323,7 @@ export function TabBar() {
           disabled={!exportEnabled && !(wide && plates && exportAllEnabled)} />}
         {wide && hasPrinters && (
           <button className="btn slant" disabled={sending.blocked} onClick={() => setState({ appDialog: 'send' })}>
-            Send
+            {t('Send')}
           </button>
         )}
         </span>}

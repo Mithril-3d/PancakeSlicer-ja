@@ -1,4 +1,5 @@
 import { ProfileLibraryNotice } from './ProfileLibraryNotice';
+import { useT } from '../i18n';
 import { openSlideOutEditor } from '../navigation';
 import { preloadable } from '../preloadable';
 import { nativeSurfaceSummary } from '../preview/explain-record';
@@ -45,16 +46,18 @@ const SettingsTab = preloadable(() => import('./SettingsTab').then(m => ({defaul
 void SettingsTab.preload().catch(() => {});
 
 function RailSection({title, summary, meta, actions, className = '', children}: {title: string; summary?: ReactNode; meta?: ReactNode; actions?: ReactNode; className?: string; children: ReactNode}) {
+  const t = useT();
   const folded = (usePreference('orca.rail_folded') ? preferenceText('orca.rail_folded')! : '').split(',').includes(title);
   const fold = () => {
     const rest = (preferenceText('orca.rail_folded') ?? '').split(',').filter(t => t && t !== title);
     savePreferences({'orca.rail_folded': (folded ? rest : [...rest, title]).join(',')});
     void flushSavedPreferences().catch(() => {});
   };
-  return <section className={`rail-section ${className}${folded ? ' folded' : ''}`} aria-label={title}>
+  const label = t(title);
+  return <section className={`rail-section ${className}${folded ? ' folded' : ''}`} aria-label={label}>
     <header className="rail-head">
       <h2 className="rail-title"><button type="button" className="rail-fold" aria-expanded={!folded} onClick={fold}>
-        <Caret dir={folded ? 'right' : 'down'}/><span className="rail-title-text">{title}</span>{folded && summary && <span className="rail-summary">{summary}</span>}
+        <Caret dir={folded ? 'right' : 'down'}/><span className="rail-title-text">{label}</span>{folded && summary && <span className="rail-summary">{summary}</span>}
       </button></h2>
       {meta}{actions && <div className="rail-actions">{actions}</div>}
     </header>
@@ -69,7 +72,8 @@ function PrinterSummary() {
   return <>{info.name ? printerShortName(info.name, machine.values, info.vendor ?? '') : ''}</>;
 }
 function RailAction({glyph, label, disabled, onClick}: {glyph: GlyphName; label: string; disabled?: boolean; onClick(): void}) {
-  return <button type="button" className="icon-btn rail-act" aria-label={label} disabled={disabled} onClick={onClick}><Glyph name={glyph}/></button>;
+  const t = useT();
+  return <button type="button" className="icon-btn rail-act" aria-label={t(label)} disabled={disabled} onClick={onClick}><Glyph name={glyph}/></button>;
 }
 const edit = (type: PresetType, name?: string) => name && openSlideOutEditor(type, name);
 
@@ -102,6 +106,7 @@ function crealitySlotCapacity(s: State) {
 }
 
 function SlotRows() {
+  const t = useT();
   const printer = useStore(printerRecord), slots = (printer?.slots ?? []).map((slot) => slot.filament);
   const cfsSlots = useStore(crealitySlotCapacity);
   const unit = useStore(s => {
@@ -151,7 +156,7 @@ function SlotRows() {
   const tile = (i: number) => {
     const r = reportOf(i), isMix = i >= physical, picked = isMix || !!slots[i], loaded = loadedColour(i);
     const colour = picked && colours[i] !== EMPTY_SLOT_COLOUR ? colours[i] : undefined, off = !!loaded && (!picked || (!isMix && loaded !== colour?.toUpperCase()));
-    const type = isMix ? 'Mix' : picked ? (types[i] === undefined ? '\u00a0' : types[i] || '\u2014') : r?.tray.type || 'Empty';
+    const type = isMix ? t('Mix') : picked ? (types[i] === undefined ? '\u00a0' : types[i] || '\u2014') : r?.tray.type || t('Empty');
     const warn = (!isMix && !picked && !!r?.tray.type) || (!!slots[i] && !!r?.tray.type && mismatch(r.tray.type, types[i] ?? ''));
     const left = r && r.remaining != null && r.remaining >= 0 ? `${Math.min(100, r.remaining)}%` : '';
     return <button key={i} type="button" className="rail-tile" data-slot={i} aria-pressed={i === at} aria-label={`${slotName(printer, physical, i)}: ${isMix ? 'mix' : picked ? names[i] || type : 'empty'}${left ? `, ${left}` : ''}`}
@@ -174,20 +179,20 @@ function SlotRows() {
   };
   const r = reportOf(at), note = mix ? null : noteOf(at), loaded = loadedColour(at), held = awaiting && !mix && (bootSlots ? bootSlots[at]?.report : true);
   const report = mix ? '' : r ? reportText(r).replace(/^Printer: /, '').replace(/^empty\b/, 'Empty') : 'Empty';
-  return <div ref={group} className="rail-slots" role="group" aria-label="Slots" style={kept ? { minHeight: kept } : undefined} data-kept={kept ? '' : undefined}><ProjectSlotsChoice/>
+  return <div ref={group} className="rail-slots" role="group" aria-label={t('Slots')} style={kept ? { minHeight: kept } : undefined} data-kept={kept ? '' : undefined}><ProjectSlotsChoice/>
     {unit && <div className="rail-edit-row"><button type="button" className="btn" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} disabled={syncing} onClick={() => void syncSpools()}>{syncing ? `Reading ${unitName}…` : `Sync from ${unitName}`}</button></div>}
     <div className="rail-tiles" data-live={live ? '' : undefined} onKeyDown={move}>
       {groups.map((g, k) => <div key={k} className="rail-tile-group">
         {lanes && <span className="rail-tile-lane">{g.label || '\u00a0'}</span>}
-        <div className="rail-tile-row">{g.slots.map(tile)}{addable && k === groups.length - 1 && <button type="button" className="rail-tile rail-tile-add" aria-label="Add slot" onClick={addFilament}><Glyph name="plus"/></button>}</div>
+        <div className="rail-tile-row">{g.slots.map(tile)}{addable && k === groups.length - 1 && <button type="button" className="rail-tile rail-tile-add" aria-label={t('Add slot')} onClick={addFilament}><Glyph name="plus"/></button>}</div>
       </div>)}
     </div>
     <div className="rail-slot-edit">
       <div className="rail-edit-row">
-        <span className="rail-slot-name" title={name}>{name}</span>
+        <span className="rail-slot-name" title={name.replace(/^Slot /, `${t('Slots')} `)}>{name.replace(/^Slot /, `${t('Slots')} `)}</span>
         {mix ? <>
           <span className="color-trigger" data-ink={inkOn(colours[at])} style={{ backgroundColor: colours[at], cursor: 'default' }} aria-hidden="true">{at + 1}</span>
-          <span className="rail-mix-parts">Slots {mix.components.join(' + ')}</span>
+          <span className="rail-mix-parts">{t('Slots')} {mix.components.join(' + ')}</span>
         </> : <PresetCombo type="filament" slot={at}/>}
         <span className="rail-tail">
           {mix ? <RailAction glyph="edit" label="Edit mixed filaments" onClick={() => setState({ appDialog: 'mixed' })}/>
@@ -196,14 +201,14 @@ function SlotRows() {
         </span>
       </div>
       {live && <div className="rail-edit-row rail-slot-printer">
-        <span className="rail-slot-name">Printer</span>
+        <span className="rail-slot-name">{t('Printer')}</span>
         <span className="rail-slot-loaded">{loaded && <span className="rail-tile-loaded" style={{ backgroundColor: loaded }}/>}</span>
         <span className="rail-slot-report">
           {held && !r ? <><span className="skel-line" style={{ display: 'inline-block', width: '60%' }}>{'\u00a0'}</span>{note && <HeldText className="rail-slot-mismatch" text={note}/>}</>
-            : <><span className="rail-slot-text" title={report}>{report}</span>{note && <span className="rail-slot-mismatch" role="note" title={note}>{note}</span>}</>}
+            : <><span className="rail-slot-text" title={report}>{t(report)}</span>{note && <span className="rail-slot-mismatch" role="note" title={note}>{note}</span>}</>}
         </span>
         <button type="button" className="btn rail-slot-use" style={inTray[at] && !mix ? undefined : { visibility: 'hidden' }} tabIndex={inTray[at] && !mix ? undefined : -1}
-          onClick={() => inTray[at] && void requestPreset('filament', at, inTray[at])}>Use</button>
+          onClick={() => inTray[at] && void requestPreset('filament', at, inTray[at])}>{t('Use')}</button>
       </div>}
     </div>
   </div>;
@@ -227,10 +232,11 @@ function SlotMenu() {
 const DETAIL = [['simple', 'Simple'], ['advanced', 'Advanced'], ['develop', 'Expert']] as const;
 type Detail = (typeof DETAIL)[number][0];
 function ViewChoices() {
+  const t = useT();
   const mode = useStore(effectiveMode), detail: Detail = mode === 'developer' ? 'develop' : mode;
   const setDetail = (id: Detail) => { savePreferences({'orca.settings_detail': id, 'orca.developer_mode': '0'}); setState({uiMode: id, developerMode: false}); };
   const items: MenuEntry[] = DETAIL.map(([id, text]) => ({label: text, role: 'menuitemradio', checked: id === detail, action: () => setDetail(id)}));
-  const label = DETAIL.find(([id]) => id === detail)?.[1] ?? 'Simple';
+  const label = t(DETAIL.find(([id]) => id === detail)?.[1] ?? 'Simple');
   return <>
     <span className="rail-menus"><MenuButton className="rail-menu" label={`Settings detail: ${label}`} items={items}>{label}<Caret/></MenuButton></span>
     <MenuButton className="icon-btn rail-act rail-menus-folded" label="View options" items={[{label: 'Detail', header: true}, ...items]}><Glyph name="view"/></MenuButton>

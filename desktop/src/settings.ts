@@ -6,8 +6,9 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 
-export interface SavedSettings { closeToTray: boolean; hardwareAcceleration: boolean; enginePath: string }
-const DEFAULTS: SavedSettings = { closeToTray: false, hardwareAcceleration: true, enginePath: '' };
+export type AppLanguage = 'en' | 'ja' | '';
+export interface SavedSettings { closeToTray: boolean; hardwareAcceleration: boolean; enginePath: string; language: AppLanguage }
+const DEFAULTS: SavedSettings = { closeToTray: false, hardwareAcceleration: true, enginePath: '', language: '' };
 
 export function loadSettings(file: string): SavedSettings {
   try {
@@ -16,6 +17,7 @@ export function loadSettings(file: string): SavedSettings {
       closeToTray: typeof saved.closeToTray === 'boolean' ? saved.closeToTray : DEFAULTS.closeToTray,
       hardwareAcceleration: typeof saved.hardwareAcceleration === 'boolean' ? saved.hardwareAcceleration : DEFAULTS.hardwareAcceleration,
       enginePath: typeof saved.enginePath === 'string' ? saved.enginePath : DEFAULTS.enginePath,
+      language: saved.language === 'en' || saved.language === 'ja' ? saved.language : DEFAULTS.language,
     };
   } catch { return { ...DEFAULTS }; }
 }

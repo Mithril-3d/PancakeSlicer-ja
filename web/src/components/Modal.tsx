@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { createPortal } from 'react-dom';
 import { Glyph } from './Glyph';
 import { Dialog } from 'radix-ui';
@@ -37,7 +38,8 @@ export function Modal({ label, onClose, className = '', size = 'window', alert =
       onKeyDown={(e) => e.stopPropagation()}><Counted /><ModalLayer>{children}</ModalLayer></Dialog.Content></Dialog.Portal></Dialog.Root>;
 }
 export function ModalTitle({ title, onClose }: { title: ReactNode; onClose(): void }) {
-  return <div className="modal-title"><Dialog.Title asChild><h2>{title}</h2></Dialog.Title><button type="button" className="modal-close" aria-label="Close" onClick={onClose}><Glyph name="close" size={14} /></button></div>;
+  const t = useT();
+  return <div className="modal-title"><Dialog.Title asChild><h2>{title}</h2></Dialog.Title><button type="button" className="modal-close" aria-label={t('Close')} onClick={onClose}><Glyph name="close" size={14} /></button></div>;
 }
 export function ModalBody({ className = '', children }: { className?: string; children: ReactNode }) { return <div className={`modal-body ${className}`}>{children}</div>; }
 export function ModalFooter({ lead, children }: { lead?: ReactNode; children: ReactNode }) {

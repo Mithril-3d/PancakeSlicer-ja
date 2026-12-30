@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-export interface DesktopSettings { closeToTray: boolean; hardwareAcceleration: boolean; openModels: boolean | null; enginePath: string; restart: ('hardwareAcceleration' | 'enginePath')[]; platform: string }
-export type DesktopPatch = Partial<Pick<DesktopSettings, 'closeToTray' | 'hardwareAcceleration' | 'openModels' | 'enginePath'>>;
+export interface DesktopSettings { closeToTray: boolean; hardwareAcceleration: boolean; openModels: boolean | null; enginePath: string; language?: 'en' | 'ja' | ''; restart: ('hardwareAcceleration' | 'enginePath')[]; platform: string }
+export type DesktopPatch = Partial<Pick<DesktopSettings, 'closeToTray' | 'hardwareAcceleration' | 'openModels' | 'enginePath' | 'language'>>;
 export interface LocalAccess { enabled: boolean; printerControl: boolean; url: string; binaryPath: string }
 
 interface Snapshot { settings?: DesktopSettings; access?: LocalAccess; errors: Record<string, string> }

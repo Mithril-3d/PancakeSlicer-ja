@@ -443,51 +443,65 @@ function send(command: string) {
   win?.webContents.send('orca-desktop:menu', command);
 }
 
+function isJa(): boolean {
+  if (settings.language === 'ja') return true;
+  if (settings.language === 'en') return false;
+  return app.getLocale().toLowerCase().startsWith('ja');
+}
+
 function menu() {
-
-
+  const ja = isJa();
+  const L = (en: string, jp: string) => (ja ? jp : en);
   const item = (label: string, command: string, accelerator: string): MenuItemConstructorOptions =>
     ({ label, accelerator, click: () => send(command) });
   const template: MenuItemConstructorOptions[] = [
     ...(MAC ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
     {
-      label: 'File',
+      label: L('File', 'ファイル'),
       submenu: [
-        item('New project', 'new', 'CmdOrCtrl+N'),
-        item('Open project…', 'open', 'CmdOrCtrl+O'),
-        { label: 'Projects', click: () => send('projects') },
-        item('Import…', 'import', 'CmdOrCtrl+I'),
+        item(L('New project', '新規プロジェクト'), 'new', 'CmdOrCtrl+N'),
+        item(L('Open project…', 'プロジェクトを開く…'), 'open', 'CmdOrCtrl+O'),
+        { label: L('Projects', 'プロジェクト一覧'), click: () => send('projects') },
+        item(L('Import…', 'インポート…'), 'import', 'CmdOrCtrl+I'),
         { type: 'separator' },
-        item('Save project', 'export-3mf', 'CmdOrCtrl+S'),
-        item('Export G-code', 'export-gcode', 'CmdOrCtrl+G'),
+        item(L('Save project', 'プロジェクトを保存'), 'export-3mf', 'CmdOrCtrl+S'),
+        item(L('Export G-code', 'G-code を書き出し'), 'export-gcode', 'CmdOrCtrl+G'),
         { type: 'separator' },
-        MAC ? { role: 'close' } : { role: 'quit' },
+        MAC ? { role: 'close', label: L('Close', '閉じる') } : { role: 'quit', label: L('Quit', '終了') },
       ],
     },
     {
-      label: 'Edit',
+      label: L('Edit', '編集'),
       submenu: [
-        item('Undo', 'undo', 'CmdOrCtrl+Z'),
-        item('Redo', 'redo', MAC ? 'Shift+Cmd+Z' : 'Ctrl+Y'),
+        item(L('Undo', '元に戻す'), 'undo', 'CmdOrCtrl+Z'),
+        item(L('Redo', 'やり直す'), 'redo', MAC ? 'Shift+Cmd+Z' : 'Ctrl+Y'),
         { type: 'separator' },
-        { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+        { role: 'cut', label: L('Cut', '切り取り') },
+        { role: 'copy', label: L('Copy', 'コピー') },
+        { role: 'paste', label: L('Paste', '貼り付け') },
+        { role: 'selectAll', label: L('Select All', 'すべて選択') },
       ],
     },
     {
-      label: 'View',
+      label: L('View', '表示'),
       submenu: [
-        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
-        { role: 'togglefullscreen' }, { role: 'toggleDevTools' },
+        { role: 'resetZoom', label: L('Actual Size', '実際のサイズ') },
+        { role: 'zoomIn', label: L('Zoom In', '拡大') },
+        { role: 'zoomOut', label: L('Zoom Out', '縮小') },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: L('Toggle Full Screen', 'フルスクリーン切替') },
+        { role: 'toggleDevTools', label: L('Toggle Developer Tools', '開発者ツール切替') },
       ],
     },
-    { role: 'windowMenu' },
+    { role: 'windowMenu', label: L('Window', 'ウィンドウ') },
     {
       role: 'help',
+      label: L('Help', 'ヘルプ'),
       submenu: [
-        { label: 'Report a problem…', click: reportProblem },
-        { label: 'Copy diagnostics', click: () => clipboard.writeText(diagnostics()) },
-        { label: 'Install command line tool…', click: () => void installCliFromMenu() },
-        { label: 'Open logs folder', click: () => void shell.openPath(path.join(app.getPath('userData'), 'logs')) },
+        { label: L('Report a problem…', '問題を報告…'), click: reportProblem },
+        { label: L('Copy diagnostics', '診断情報をコピー'), click: () => clipboard.writeText(diagnostics()) },
+        { label: L('Install command line tool…', 'コマンドラインツールをインストール…'), click: () => void installCliFromMenu() },
+        { label: L('Open logs folder', 'ログフォルダを開く'), click: () => void shell.openPath(path.join(app.getPath('userData'), 'logs')) },
       ],
     },
   ];
@@ -637,18 +651,28 @@ function revealWindow() {
   tray = null;
 }
 
+function updateTrayMenu() {
+  if (!tray) return;
+  const ja = isJa();
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: ja ? 'PancakeSlicer を開く' : 'Open PancakeSlicer', click: showWindow },
+    { type: 'separator' },
+    { label: ja ? '終了' : 'Quit', click: () => app.quit() },
+  ]));
+}
+
 function hideToTray() {
   win?.hide();
   if (tray) return;
   const size = WINDOWS ? 16 : 22;
   tray = new Tray(nativeImage.createFromPath(path.join(payload().web, 'apple-touch-icon.png')).resize({ width: size, height: size }));
   tray.setToolTip('PancakeSlicer');
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open PancakeSlicer', click: showWindow }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
+  updateTrayMenu();
   tray.on('click', showWindow);
 }
 
 async function settingsInfo() {
-  return { closeToTray: settings.closeToTray, hardwareAcceleration: settings.hardwareAcceleration, enginePath: settings.enginePath, platform: process.platform,
+  return { closeToTray: settings.closeToTray, hardwareAcceleration: settings.hardwareAcceleration, enginePath: settings.enginePath, language: settings.language, platform: process.platform,
     openModels: app.isPackaged ? await opensModels() : null, restart: [...(settings.hardwareAcceleration !== accelerated ? ['hardwareAcceleration'] : []), ...(settings.enginePath !== runningEngine ? ['enginePath'] : [])] };
 }
 
@@ -664,13 +688,19 @@ function settingsIpc() {
     const next: SavedSettings = { ...settings };
     if (typeof patch.closeToTray === 'boolean') next.closeToTray = patch.closeToTray;
     if (typeof patch.hardwareAcceleration === 'boolean') next.hardwareAcceleration = patch.hardwareAcceleration;
+    if (patch.language === 'en' || patch.language === 'ja') next.language = patch.language;
     if (typeof patch.enginePath === 'string') {
       if (patch.enginePath) await checkEngine(patch.enginePath, engineEnv(payload().engine));
       next.enginePath = patch.enginePath;
     }
     if (typeof patch.openModels === 'boolean' && app.isPackaged) await openModels(patch.openModels, process.env.APPIMAGE ?? process.execPath);
+    const languageChanged = next.language !== settings.language;
     saveSettings(settingsFile, next);
     settings = next;
+    if (languageChanged) {
+      menu();
+      updateTrayMenu();
+    }
     return settingsInfo();
   });
   ipcMain.handle('orca-desktop:install-cli', (e) => { fromApp(e); return installCli(); });

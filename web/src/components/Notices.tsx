@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { createPortal } from 'react-dom';
 import { Glyph } from './Glyph';
 import { slice } from '../actions';
@@ -11,6 +12,7 @@ import { accessSnapshot, subscribeAccess } from '../api/access';
 
 
 export function Toast() {
+  const tr = useT();
   const toast = useStore((s) => s.toast);
   const seq = useStore((s) => s.toastSeq);
   const action = useStore((s) => (s.toast && s.toastAction?.msg === s.toast ? s.toastAction : null));
@@ -48,9 +50,9 @@ export function Toast() {
           <div>{msg}</div>
           {step && <div className="toast-step">{step}</div>}
         </div>
-        {action && <button type="button" className="btn-ghost toast-action" aria-keyshortcuts={undoKey ? 'Control+Z Meta+Z' : undefined} onClick={() => { setState({ toast: null }); action.run(); }}>{action.label}</button>}
+        {action && <button type="button" className="btn-ghost toast-action" aria-keyshortcuts={undoKey ? 'Control+Z Meta+Z' : undefined} onClick={() => { setState({ toast: null }); action.run(); }}>{tr(action.label)}</button>}
         {toast && (
-          <button type="button" className="toast-close icon-btn" aria-label="Close" onClick={() => setState({ toast: null })}>
+          <button type="button" className="toast-close icon-btn" aria-label={tr('Close')} onClick={() => setState({ toast: null })}>
             <Glyph name="close" size={14} />
           </button>
         )}
@@ -75,23 +77,24 @@ export function useNoticeLane(msg: ReactNode): Element | null {
 }
 
 export function SliceFailed({ error, code, onClose }: { error: string; code: string; onClose(): void }) {
+  const tr = useT();
   const { title, step, known } = sliceFailure(code);
   const canRetry = useStore((s) => s.objects.length > 0);
   const [copied, setCopied] = useState(false);
   return (
     <div className="notification failed slice-failed" role="alert">
-      <button type="button" className="notif-close icon-btn" aria-label="Close" onClick={onClose}>
+      <button type="button" className="notif-close icon-btn" aria-label={tr('Close')} onClick={onClose}>
         <Glyph name="close" size={14} />
       </button>
       <div className="notif-title">{title}</div>
       <div className="notif-body">{known || error.length > 240 ? step ?? error : error}</div>
       <div className="slice-failed-actions">
-        {canRetry && <button type="button" className="btn-primary" onClick={() => void slice()}>Slice again</button>}
+        {canRetry && <button type="button" className="btn-primary" onClick={() => void slice()}>{tr('Slice again')}</button>}
         <details>
-          <summary>Details</summary>
+          <summary>{tr('Details')}</summary>
           <pre className="slice-failed-raw">{error}</pre>
           <button type="button" className="notif-link" onClick={() => setCopied(copyToClipboard(error))}>
-            {copied ? 'Copied' : 'Copy'}
+            {tr(copied ? 'Copied' : 'Copy')}
           </button>
         </details>
       </div>
@@ -102,8 +105,9 @@ export function SliceFailed({ error, code, onClose }: { error: string; code: str
 const LOADING_WORDS: Record<string, string> = { Connecting: 'Starting', 'Loading presets': 'Loading printers' };
 
 export function LoadingState({ text }: { text: string }) {
+  const tr = useT();
   const m = /^(.*?)\s+(\d+)%$/.exec(text);
-  const label = LOADING_WORDS[text] ?? (m ? m[1] : text);
+  const label = tr(LOADING_WORDS[text] ?? (m ? m[1] : text));
   const pct = m ? Number(m[2]) : null;
   return (
     <div className="loading-state" role="status" aria-live="polite">

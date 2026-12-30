@@ -1,13 +1,16 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { Check } from '../components/Check';
 import { Dropdown } from '../components/Dropdown';
 import { Glyph } from '../components/Glyph';
 import { saveServerSetting, useServerSettings, type SettingValue } from './server';
 
 export function RowFrame({ id, label, note, tone, side, children, plain }: { id: string; label: ReactNode; note?: ReactNode; tone?: 'error' | 'warn'; side?: ReactNode; children: ReactNode; plain?: boolean }) {
+  const t = useT();
   const Label = plain ? 'div' : 'label';
+  const renderedLabel = typeof label === 'string' ? t(label) : label;
   return <div className="as-row" data-setting={id}>
-    <Label className="as-label" {...(plain ? {} : { htmlFor: `setting-${id}` })}>{label}</Label>
+    <Label className="as-label" {...(plain ? {} : { htmlFor: `setting-${id}` })}>{renderedLabel}</Label>
     <div className="as-control">{children}</div>
     <div className="as-side">{side}<span className="as-note" data-tone={tone} role={tone === 'error' ? 'alert' : undefined}>{note}</span></div>
   </div>;
@@ -18,9 +21,10 @@ export function ToggleRow({ id, label, checked, onChange, disabled, ...rest }: {
 }
 
 export function ChoiceRow<T extends string>({ id, label, value, options, onChange, disabled, ...rest }: { id: string; label: string; value: T; options: readonly (readonly [T, string])[]; onChange(next: T): void; disabled?: boolean; note?: ReactNode; tone?: 'error' | 'warn'; side?: ReactNode }) {
+  const t = useT();
   const list = options.some(([v]) => v === value) ? options : [...options, [value, value] as const];
   return <RowFrame id={id} label={label} {...rest}>
-    <Dropdown id={`setting-${id}`} className="as-choice" aria-label={label} disabled={disabled} value={value} onValueChange={(next) => onChange(next as T)} options={list.map(([v, text]) => ({ value: v, label: text }))} />
+    <Dropdown id={`setting-${id}`} className="as-choice" aria-label={t(label)} disabled={disabled} value={value} onValueChange={(next) => onChange(next as T)} options={list.map(([v, text]) => ({ value: v, label: t(text) }))} />
   </RowFrame>;
 }
 
@@ -68,21 +72,22 @@ export interface ServerRowProps {
 }
 
 export function ServerRow({ setting: key, label, unit, scale, zero, step, placeholder, options, on, off, needs }: ServerRowProps) {
+  const t = useT();
   const { data, errors } = useServerSettings();
   const s = data?.settings[key];
   if (!s) return null;
   const save = (value: SettingValue) => void saveServerSetting(key, value);
   const req = needs ? (Array.isArray(needs) ? needs : [needs]) : [];
   const error = errors[key], disabled = s.lockedByEnv || req.some((k) => [false, 'off'].includes(data!.settings[k]?.value as string | boolean));
-  const note = error ?? (s.lockedByEnv ? `Set by ${s.lockedBy}` : s.pending ? 'Restart the server to apply' : undefined);
+  const note = error ?? (s.lockedByEnv ? `Set by ${s.lockedBy}` : s.pending ? t('Restart required') : undefined);
   const tone = error ? 'error' as const : s.pending && !s.lockedByEnv ? 'warn' as const : undefined;
   const reset = <span className="as-reset">{s.source === 'saved' && !s.lockedByEnv && <button type="button" className="reset-icon" aria-label={`Reset ${label} to its default`} onClick={() => void saveServerSetting(key, null)}><Glyph name="undo" /></button>}</span>;
   const frame = { id: key, label, note, tone, side: reset };
   if (on !== undefined && (s.value === on || s.value === off)) return <ToggleRow {...frame} checked={s.value === on} disabled={disabled} onChange={(next) => save(next ? on : off!)} />;
   if (s.kind === 'bool') return <ToggleRow {...frame} checked={s.value === true} disabled={disabled} onChange={save} />;
   if (s.kind === 'choice' && options) return <ChoiceRow {...frame} value={String(s.value)} options={options} disabled={disabled} onChange={save} />;
-  if (s.kind === 'int') return <RowFrame {...frame}><NumberField id={key} label={label} value={Number(s.value)} onCommit={save} disabled={disabled} unit={unit} scale={scale} zero={zero} step={step} min={s.min} max={s.max} /></RowFrame>;
+  if (s.kind === 'int') return <RowFrame {...frame}><NumberField id={key} label={t(label)} value={Number(s.value)} onCommit={save} disabled={disabled} unit={unit} scale={scale} zero={zero ? t(zero) : undefined} step={step} min={s.min} max={s.max} /></RowFrame>;
   const list = Array.isArray(s.value);
-  return <RowFrame {...frame}><TextField id={key} label={label} value={list ? (s.value as string[]).join(', ') : String(s.value)} placeholder={placeholder} disabled={disabled}
+  return <RowFrame {...frame}><TextField id={key} label={t(label)} value={list ? (s.value as string[]).join(', ') : String(s.value)} placeholder={placeholder} disabled={disabled}
     onCommit={(text) => save(list ? text.split(/[\s,]+/).filter(Boolean) : text.trim())} /></RowFrame>;
 }

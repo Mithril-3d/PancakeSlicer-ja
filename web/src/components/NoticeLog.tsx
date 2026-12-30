@@ -1,7 +1,9 @@
 import { useStore } from '../state/store';
+import { useT } from '../i18n';
 import './notices.css';
 
 export function NoticeLog() {
+  const t = useT();
   const entries = useStore((s) => s.noticeLog);
   if (!entries.length) return null;
   return (
@@ -11,8 +13,8 @@ export function NoticeLog() {
       e.currentTarget.open = false;
       e.currentTarget.querySelector('summary')?.focus();
     }}>
-      <summary>Log</summary>
-      <ol aria-label="Notice log">{entries.map((entry) => <li key={entry.id}>{entry.message}</li>)}</ol>
+      <summary>{t('Log')}</summary>
+      <ol aria-label={t('Notice log')}>{entries.map((entry) => <li key={entry.id}>{entry.message}</li>)}</ol>
     </details>
   );
 }

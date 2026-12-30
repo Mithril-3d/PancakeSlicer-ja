@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useT } from '../i18n';
 import * as THREE from 'three';
 import { cameraCommand, type CameraView } from '../camera';
 import { activeCamera } from '../plater/CameraViews';
@@ -15,8 +16,10 @@ const FACES: { view: CameraView; label: string; n: [number, number, number]; u: 
   { view: 'right', label: 'Right', n: [1, 0, 0], u: [0, 1, 0], v: [0, 0, -1] },
 ];
 const SIZE = 56;
+const CUBE_FACE: Record<string, string> = { Top: '上', Bottom: '下', Front: '前', Back: '後', Left: '左', Right: '右' };
 
 export function Navigator() {
+  const t = useT();
   const { navigator } = useViewOptions();
   const faces = useRef<(HTMLButtonElement | null)[]>([]);
   const cube=useRef<HTMLDivElement>(null);
@@ -51,7 +54,7 @@ export function Navigator() {
     <><div ref={cube} className="nav3d" style={{visibility:'hidden'}} aria-hidden="true">
       {FACES.map((f, k) => (
         <button key={f.view} type="button" tabIndex={-1} ref={(el) => { faces.current[k] = el; }} className="nav3d-face"
-          onClick={() => cameraCommand(f.view)}>{f.label}</button>
+          onClick={() => cameraCommand(f.view)}>{t(CUBE_FACE[f.label] ? `cube_${f.label}` : f.label)}</button>
       ))}
     </div><MenuButton className="icon-btn canvas-chip nav-view-control" label="Camera view" items={[{label:'Default view',action:()=>cameraCommand('plate')},...FACES.map(face=>({label:`${face.label} view`,action:()=>cameraCommand(face.view)}))]}><Glyph name="view"/></MenuButton></>
   );

@@ -1,10 +1,12 @@
 import { useStore, type State } from '../state/store';
+import { useT } from '../i18n';
 import { openDevice } from '../navigation';
 import { connectionOf, presenceStatus } from './connections';
 import { statusLineShown } from '../boot-shape';
 import './printers.css';
 
 export function PrinterLive() {
+  const t = useT();
   const enabled = useStore((s) => s.printerConnections.enabled);
   const read = (s: State) => {
     const c = s.printerConnections, connection = connectionOf(c, s.printer);
@@ -18,10 +20,10 @@ export function PrinterLive() {
   const open = () => openDevice();
   const printing = presence?.label.startsWith('Printing') || presence?.label.startsWith('Paused');
   return (
-    <button type="button" className="printer-live" onClick={open} aria-label={presence ? `${presence.label}. Open the printer on Device` : 'Offline right now — hop over to the printer on Device to connect!'}>
+    <button type="button" className="printer-live" onClick={open} aria-label={presence ? `${t(presence.label)}` : t('Offline')}>
       <span className="printer-live-text status-text" data-tone={presence?.tone ?? 'offline'}>{presence
-        ? printing ? <><span className="printer-live-wide">Online</span><span className="printer-live-narrow">{presence.label}</span></> : presence.label
-        : 'Offline'}</span>
+        ? printing ? <><span className="printer-live-wide">{t('Online')}</span><span className="printer-live-narrow">{t(presence.label)}</span></> : t(presence.label)
+        : t('Offline')}</span>
     </button>
   );
 }

@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
 import { currentPage, pages } from '../flow/page';
 import { getState, setState, useStore } from '../state/store';
 import { loadDesktop, useDesktop } from './desktop';
@@ -10,6 +11,7 @@ import './settings-page.css';
 let from: ReturnType<typeof currentPage> = 'prepare';
 
 export default function SettingsPage({ hidden }: { hidden: boolean }) {
+  const t = useT();
   const target = useStore((s) => s.appSettings), server = useServerSettings(), desktop = useDesktop();
   const [typed, setTyped] = useState(''), query = useDeferredValue(typed).trim();
   const pane = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
@@ -49,20 +51,20 @@ export default function SettingsPage({ hidden }: { hidden: boolean }) {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [hidden]);
-  return <section className="as-page" aria-label="Settings" hidden={hidden}>
+  return <section className="as-page" aria-label={t('Settings')} hidden={hidden}>
     <div className="as-nav">
-      <input ref={search} className="text as-search" type="search" placeholder="Search" aria-label="Search all settings" value={typed} onChange={(e) => setTyped(e.target.value)} />
-      <nav aria-label="Settings categories">
-        {categories.map(([id, label]) => <button key={id} type="button" className="as-category" aria-current={!query && id === category ? 'page' : undefined} onClick={() => choose(id)}>{label}</button>)}
+      <input ref={search} className="text as-search" type="search" placeholder={t('Search')} aria-label={t('Search all settings')} value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <nav aria-label={t('Settings categories')}>
+        {categories.map(([id, label]) => <button key={id} type="button" className="as-category" aria-current={!query && id === category ? 'page' : undefined} onClick={() => choose(id)}>{t(label)}</button>)}
       </nav>
     </div>
     <div className="as-pane" ref={pane} tabIndex={-1}>
-      {server.state === 'failed' && <p className="as-failed" role="alert">Couldn't load server settings. {server.error} <button type="button" className="link" onClick={() => void loadServerSettings()}>Try again</button></p>}
+      {server.state === 'failed' && <p className="as-failed" role="alert">Couldn't load server settings. {server.error} <button type="button" className="link" onClick={() => void loadServerSettings()}>{t('Try again')}</button></p>}
       {sections.map((section) => <section key={`${section.category}:${section.title}`} className="as-section">
-        <h2>{sectionTitle(section, !!query)}</h2>
+        <h2>{t(sectionTitle(section, !!query))}</h2>
         {section.rows.map(({ id, Control }) => <Control key={id} />)}
       </section>)}
-      {query && !sections.length && <p className="as-none">No settings match “{query}”</p>}
+      {query && !sections.length && <p className="as-none">{t('No settings match “{query}”', { query })}</p>}
     </div>
   </section>;
 }

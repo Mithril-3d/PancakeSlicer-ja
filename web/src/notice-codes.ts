@@ -1,4 +1,5 @@
 import { SEP } from './separator';
+import { getLocale } from './i18n';
 
 export type NoticeKind = 'error' | 'warning' | 'success' | 'info';
 type Param = unknown;
@@ -162,7 +163,7 @@ export const NOTICES = {
   deleted_object: { kind: 'info', text: () => `Deleted 1 object` },
   deleted_objects: { kind: 'info', text: (p: { n: Param }) => `Deleted ${p.n} objects` },
   top_surfaces: { kind: 'warning', text: (p: { detail: Param }) => `Top surfaces: ${p.detail}`, ms: 5000 },
-  new_update_available_pancakeslicer: { kind: 'warning', text: (p: { version: Param }) => `New update available: PancakeSlicer v${p.version}!`, ms: 15_000 },
+  new_update_available_pancakeslicer: { kind: 'warning', text: (p: { version: Param }) => getLocale() === 'ja' ? `新しいアップデートがあります: PancakeSlicer v${p.version}` : `New update available: PancakeSlicer v${p.version}!`, ms: 15_000 },
   demo_no_engine: { kind: 'warning', text: () => `You'll need the PancakeSlicer app to slice this!`, ms: 3500 },
   demo_storage_full: { kind: 'error', text: () => `Heads up: browser storage for this demo is full. Keep this tab open so you don't lose your edits.` },
   export_nothing_to_export: { kind: 'info', text: () => `Nothing to export yet! Add a model to the plate and slice it first.` },

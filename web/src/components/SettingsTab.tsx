@@ -30,6 +30,7 @@ import { useTabFit } from './tab-rows';
 import { LabelTip } from './InfoTip';
 import { displayLabel } from './fields/labels';
 import { GroupHead, isGroupOpen, markOf, setGroupOpen, useSettingsGroups } from './SettingsGroup';
+import { tGroupTitle, tOptionLabel, tOptionTooltip, tPageTitle, useT } from '../i18n';
 import { settingSources, type SettingSource } from '../profiles/bases';
 import type { ObjectOverrides } from './ObjectOverrides';
 import { undoable } from '../state/history';
@@ -59,6 +60,7 @@ export interface ProfileFields { readOnlyKeys?: ReadonlySet<string>; name: strin
 export interface Aux { label: string; icon?: string; content: React.ReactNode; modified?: boolean; initial?: boolean }
 export function SettingsTab({ type, slot = 0, compact, hidePreset, editor, overrides, readOnly = false, auxiliary }: { type: PresetType; slot?: number; compact?: boolean; hidePreset?: boolean; editor?: ProfileFields;
   overrides?: ObjectOverrides | null; readOnly?: boolean; auxiliary?: Aux | Aux[] }) {
+  const t = useT();
   const { desc, error } = useTab(TAB_OF[type]);
   const overriddenKey = useStore((s) => type === 'process' && !overrides ? JSON.stringify(s.objects.reduce<Record<string, string[]>>((m, o) => {
     for (const k of Object.keys(o.settings)) (m[k] ??= []).push(o.name.replace(/\.(stl|obj|3mf|step|stp)$/i, ''));
@@ -232,12 +234,12 @@ export function SettingsTab({ type, slot = 0, compact, hidePreset, editor, overr
       {!hidePreset && <PresetBar type={type} slot={slot} />}
       <Tabs.Root className="settings-pages" value={auxiliaryOn ? `aux:${auxIdx}` : String(Math.min(pageIdx, pages.length - 1))} onValueChange={v => {const a = v.startsWith('aux:') ? Number(v.slice(4)) : null; setAuxIdx(a); if (a === null) setPageIdx(Number(v));}}><Tabs.List ref={strip} className="page-bar" data-rows={breaks.length + 1} aria-label={`${TYPE_NAME[type]} settings`}>
         {pages.map((p, i) => [breaks.includes(i) && <span key={`break-${i}`} className="tab-break" aria-hidden />, (
-          <Tabs.Trigger key={p.title} value={String(i)} aria-label={p.title} className={`page-tab ${p === page && !auxiliaryOn ? 'active' : ''} ${pageMark(p) ? `modified ${pageMark(p)}` : ''}`} onClick={() => setPageIdx(i)}>
-            <span className="page-tab-label">{p.title}</span>
+          <Tabs.Trigger key={p.title} value={String(i)} aria-label={tPageTitle(p.title)} className={`page-tab ${p === page && !auxiliaryOn ? 'active' : ''} ${pageMark(p) ? `modified ${pageMark(p)}` : ''}`} onClick={() => setPageIdx(i)}>
+            <span className="page-tab-label">{tPageTitle(p.title)}</span>
           </Tabs.Trigger>
         )])}
         {auxes.map((a, i) => [breaks.includes(pages.length + i) && <span key={`break-aux-${i}`} className="tab-break" aria-hidden />,
-          <Tabs.Trigger key={`aux-${i}`} value={`aux:${i}`} className={`page-tab ${auxIdx === i ? 'active' : ''} ${a.modified ? 'modified unsaved' : ''}`}><span className="page-tab-label">{a.label}</span></Tabs.Trigger>])}
+          <Tabs.Trigger key={`aux-${i}`} value={`aux:${i}`} className={`page-tab ${auxIdx === i ? 'active' : ''} ${a.modified ? 'modified unsaved' : ''}`}><span className="page-tab-label">{t(a.label)}</span></Tabs.Trigger>])}
       </Tabs.List>
       <Tabs.Content forceMount value={auxiliaryOn ? `aux:${auxIdx}` : String(Math.min(pageIdx,pages.length-1))} className="page-body" ref={body}>
         {aux ? aux.content : <><div className="page-flow">
@@ -245,19 +247,19 @@ export function SettingsTab({ type, slot = 0, compact, hidePreset, editor, overr
         {type === 'machine' && !overrides && page?.title === 'Extruder' && <ExtruderRows grid printerId={editor?.name} disabled={readOnly} />}
         {!valuesReady && (answer.state === 'failed'
           ? <div className="settings-load" role="alert"><span>{answer.error ?? 'Hmm, we couldn\'t resolve these settings.'}</span></div>
-          : <div className="settings-load" role="status"><span>Resolving…</span></div>)}
+          : <div className="settings-load" role="status"><span>{t('Resolving…')}</span></div>)}
         {valuesReady && type === 'process' && pageIdx === 0 && !overrides && <SurfaceSettings config={config} system={system} availability={availability} editor={editor} unsaved={unsaved} uiMode={uiMode} legacyKeys={legacyKeys} readOnly={readOnly}/>}
         {valuesReady && overrides?.keys.has('nonplanar_stress_file') && pageIdx === 0 && config.nonplanar_mode === 'stress' && <section className="optgroup">
-          <GroupHead id={groupId('Quality', 'Stress-aligned')} title="Stress-aligned" open={isGroupOpen(groupId('Quality', 'Stress-aligned'), true)} modified={markOf(['nonplanar_stress_file', ...STRESS_ROWS], unsaved)}/>
+          <GroupHead id={groupId('Quality', 'Stress-aligned')} title={tGroupTitle('Stress-aligned')} open={isGroupOpen(groupId('Quality', 'Stress-aligned'), true)} modified={markOf(['nonplanar_stress_file', ...STRESS_ROWS], unsaved)}/>
           {isGroupOpen(groupId('Quality', 'Stress-aligned'), true) && <>
             <StressFile config={config} onSet={overrides.set} disabled={readOnly}/>
             {STRESS_ROWS.map((key) => <Field key={key} type="process" optKey={key} value={config[key]} systemValue={system[key]} dirty={unsaved(key)} onSet={overrides.set} onReset={overrides.reset}
               mixed={overrides.mixed[key]} resetTitle="Reset to project" disabled={readOnly} mode="stress"/>)}
           </>}
         </section>}
-        {!desc && (error || retryError ? <div className="settings-load" role="alert"><span>Oops! Couldn't load settings</span><button type="button" className="btn" disabled={retrying} onClick={retry}>{retrying ? 'Retrying…' : 'Retry'}</button></div>
+        {!desc && (error || retryError ? <div className="settings-load" role="alert"><span>Oops! Couldn't load settings</span><button type="button" className="btn" disabled={retrying} onClick={retry}>{t(retrying ? 'Retrying…' : 'Retry')}</button></div>
           : <SettingsSkeleton tabs={false}/>)}
-        {type === 'process' && !overrides && page?.title === 'Multimaterial' && slotFilaments(getState()).length > 1 && <section className="optgroup optgroup-action"><button type="button" className="btn" onClick={() => setState({flushDialog: true})}>Flush volumes</button></section>}
+        {type === 'process' && !overrides && page?.title === 'Multimaterial' && slotFilaments(getState()).length > 1 && <section className="optgroup optgroup-action"><button type="button" className="btn" onClick={() => setState({flushDialog: true})}>{t('Flush volumes')}</button></section>}
         {valuesReady && groups.map((g) => {
           const single = groups.length === 1 && g.lines.length === 1 && g.lines[0].options.length === 1 && !!OPTIONS[splitKey(g.lines[0].options[0])[0]]?.multiline, id = groupId(page.title, g.title), open = !g.title || single || isGroupOpen(id, openByDefault);
           const modified = markOf(keysOf(g.lines), unsaved);
@@ -269,7 +271,7 @@ export function SettingsTab({ type, slot = 0, compact, hidePreset, editor, overr
             const index = !overrides && !line.index_labels ? optionIndex(key, type, config, extruderSelection, column) : null;
             const indexedKey = index === null ? k : `${key}#${index}`;
             const source = sources?.[key];
-            return <Field widget={type === 'machine' && key === 'printable_area' ? <button type="button" className="btn" onClick={() => setBedDialog(true)}>Set bed shape</button>
+            return <Field widget={type === 'machine' && key === 'printable_area' ? <button type="button" className="btn" onClick={() => setBedDialog(true)}>{t('Set bed shape')}</button>
               : type === 'machine' && key === 'nonplanar_head' ? <Suspense fallback={null}><HeadPicker value={String(config[key] ?? '')} onCommit={(v) => editor ? editor.set(key, v) : v === String(system[key] ?? '') ? resetOption(type, key) : setOption(type, key, v)} /></Suspense>
               : undefined} key={`${k}:${i}`} optKey={indexedKey} type={type} value={config[key]} systemValue={system[key]} dirty={unsaved(key)}
               slot={slot} onSet={fields?.set} onReset={fields?.reset} mixed={overrides?.mixed[key]} resetTitle={overrides ? 'Reset to project' : undefined} mode={method}
@@ -290,26 +292,29 @@ export function SettingsTab({ type, slot = 0, compact, hidePreset, editor, overr
           const pairs = pairable && sub(g.lines[0], g.lines[0].options[0]) && g.lines.every((l) => sub(l, l.options[0]) === sub(g.lines[0], g.lines[0].options[0]) && sub(l, l.options[1]) === sub(g.lines[0], g.lines[0].options[1]))
             ? [sub(g.lines[0], g.lines[0].options[0]), sub(g.lines[0], g.lines[0].options[1])] : null;
           return <section key={g.title} className="optgroup" data-collapsed={open || fixed ? undefined : ''} data-single={single ? '' : undefined} data-pairs={pairs ? '' : undefined} data-lone={fixed ? '' : undefined}>
-            {g.title && !single && !fixed && <GroupHead id={id} title={g.title} modified={modified} open={open} onReset={readOnly ? undefined : () => undoable('Reset section', () => g.lines.flatMap((l) => l.options.map((k) => splitKey(k)[0])).filter((k) => k in dirty).forEach((k) => fields ? fields.reset(k) : resetOption(type, k, slot)))} aside={(ownLine || perExtruder) && <>{perExtruder && <ExtruderSwitch type={type} config={config} printer={extruderPrinter} selection={extruderSelection} onChange={setExtruderSelection}/>}{ownLine && field(ownLine, ownLine.options, ownLine.options[0], 0, undefined, false, ownLine.tooltip && OPTIONS[ownLine.tooltip] ? OPTIONS[ownLine.tooltip].tooltip : ownLine.tooltip, true)}</>} />}
-            {open && pairs && <div className="opt-pair-head" aria-hidden><span>{pairs[0]}</span><span>{pairs[1]}</span></div>}
+            {g.title && !single && !fixed && <GroupHead id={id} title={tGroupTitle(g.title)} modified={modified} open={open} onReset={readOnly ? undefined : () => undoable('Reset section', () => g.lines.flatMap((l) => l.options.map((k) => splitKey(k)[0])).filter((k) => k in dirty).forEach((k) => fields ? fields.reset(k) : resetOption(type, k, slot)))} aside={(ownLine || perExtruder) && <>{perExtruder && <ExtruderSwitch type={type} config={config} printer={extruderPrinter} selection={extruderSelection} onChange={setExtruderSelection}/>}{ownLine && field(ownLine, ownLine.options, ownLine.options[0], 0, undefined, false, ownLine.tooltip && OPTIONS[ownLine.tooltip] ? OPTIONS[ownLine.tooltip].tooltip : ownLine.tooltip, true)}</>} />}
+            {open && pairs && <div className="opt-pair-head" aria-hidden><span>{t(pairs[0])}</span><span>{t(pairs[1])}</span></div>}
             {(open || fixed) && g.lines.map((line, row) => {
               if (row === own && !fixed) return null;
               let keys = line.options;
               let labels = line.index_labels;
               if (labels) keys = keys.flatMap((k) => labels!.map((_, i) => `${splitKey(k)[0]}#${i}`));
               if (line.indexed_columns) {
-                labels = env.silent_mode ? ['Normal', 'Silent'] : undefined;
+                labels = env.silent_mode ? [t('Normal'), t('Silent')] : undefined;
                 keys = keys.flatMap((k) => (labels ?? ['']).map((_, i) => `${splitKey(k)[0]}#${i}`));
               }
               if (customRow(line)) return <div key={row} className="opt-line">
-                <span className="opt-label"><LabelTip label={line.label} full={line.label}><strong>{line.label}</strong>{line.tooltip && <p>{line.tooltip}</p>}</LabelTip></span>
+                <span className="opt-label"><LabelTip label={t(line.label ?? '')} full={t(line.label ?? '')}><strong>{t(line.label ?? '')}</strong>{line.tooltip && <p>{t(line.tooltip)}</p>}</LabelTip></span>
                 <span className="opt-field"><Suspense fallback={null}><HeadShapeButton head={String(config.nonplanar_head ?? '')} layerHeight={Number(effectiveConfig(getState(), 'process').layer_height) || 0.2} onSaved={editor ? id => editor.set('nonplanar_head', id) : undefined} /></Suspense></span>
               </div>;
               const shared = keys.length > 1;
-              const tooltip = line.tooltip && OPTIONS[line.tooltip] ? OPTIONS[line.tooltip].tooltip : line.tooltip;
-              const sharedLabel = line.label ?? (OPTIONS[splitKey(keys[0])[0]]?.full_label || OPTIONS[splitKey(keys[0])[0]]?.label);
+              const firstKey = splitKey(keys[0])[0];
+              const rawTooltip = line.tooltip && OPTIONS[line.tooltip] ? OPTIONS[line.tooltip].tooltip : line.tooltip;
+              const tooltip = tOptionTooltip(firstKey, rawTooltip);
+              const rawSharedLabel = line.label ?? (OPTIONS[firstKey]?.full_label || OPTIONS[firstKey]?.label);
+              const sharedLabel = line.label ? t(line.label) : (rawSharedLabel ? tOptionLabel(firstKey, rawSharedLabel) : rawSharedLabel);
               return <div key={row} className={shared ? 'option-row' : undefined}>
-                {shared && <span className="opt-label"><LabelTip label={sharedLabel && displayLabel(splitKey(keys[0])[0], sharedLabel)} full={sharedLabel}><strong>{sharedLabel}</strong>{tooltip && <p>{tooltip}</p>}</LabelTip></span>}
+                {shared && <span className="opt-label"><LabelTip label={sharedLabel} full={sharedLabel}><strong>{sharedLabel}</strong>{tooltip && <p>{tooltip}</p>}</LabelTip></span>}
                 {keys.map((k, i) => field(line, keys, k, i, labels, shared, tooltip))}
               </div>;
             })}

@@ -1,4 +1,5 @@
 import { setState, toast, useStore } from '../state/store';
+import { useT } from '../i18n';
 import { undo } from '../state/history';
 import { flushModified, flushUnavailable } from '../flush-state';
 import { plateSetup, setBuildPlate } from './plate-setup';
@@ -20,19 +21,21 @@ const PLATE_SHORT: Record<string, string> = { 'Smooth Cool Plate': 'Cool Plate',
   'Smooth PEI Plate': 'Smooth PEI', 'Textured PEI Plate': 'Textured PEI', 'Textured Cool Plate': 'Textured Cool', 'Cool Plate (SuperTack)': 'SuperTack' };
 
 export function PlateTypeField({ bare = false }: { bare?: boolean }) {
+  const t = useT();
   const setup = useStore((s) => plateSetup(s));
   if (!setup?.plates.length) return null;
-  const options = setup.plates.map((p) => ({ value: p.value, label: p.label, short: PLATE_SHORT[p.label] }));
-  const field = <Dropdown className="combo rail-plate-combo" aria-label="Build plate" value={setup.plate}
+  const options = setup.plates.map((p) => ({ value: p.value, label: t(p.label), short: PLATE_SHORT[p.label] ? t(PLATE_SHORT[p.label]) : undefined }));
+  const field = <Dropdown className="combo rail-plate-combo" aria-label={t('Build plate')} value={setup.plate}
     onValueChange={(value) => void setBuildPlate(value)} options={options} />;
   return bare ? field : <div className="rail-row rail-plate">{field}</div>;}
 
 export function BuildPlateField({ printerId, disabled = false, draft }: { printerId: string; disabled?: boolean; draft?: PlateSetup }) {
+  const t = useT();
   const saved = useStore((s) => plateSetup(s, printerId)), setup = draft ?? saved;
   if (!setup?.plates.length) return null;
-  return <div className="nozzle-row"><span className="opt-label">Build plate</span><span className="opt-field">
-    <Dropdown className="combo" aria-label="Build plate" value={setup.plate} disabled={disabled}
-      onValueChange={(value) => void setBuildPlate(value, printerId)} options={setup.plates.map((p) => ({ value: p.value, label: p.label }))} /></span></div>;
+  return <div className="nozzle-row"><span className="opt-label">{t('Build plate')}</span><span className="opt-field">
+    <Dropdown className="combo" aria-label={t('Build plate')} value={setup.plate} disabled={disabled}
+      onValueChange={(value) => void setBuildPlate(value, printerId)} options={setup.plates.map((p) => ({ value: p.value, label: t(p.label) }))} /></span></div>;
 }
 
 export function addFilament() {

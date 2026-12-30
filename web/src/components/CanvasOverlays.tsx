@@ -1,4 +1,5 @@
 import { appUrl } from '../app-url';
+import { useT } from '../i18n';
 import { openUrlImport } from '../url-import';
 import { NoticeLog } from './NoticeLog';
 import { More } from './kit';
@@ -65,6 +66,7 @@ const menuGlyph = (name: string) => <ToolGlyph name={name} size={16} />;
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
 
 export function CanvasToolbar() {
+  const t = useT();
   const gizmo = useStore((s) => s.gizmo);
   const hasObjects = useStore((s) => s.objects.length > 0);
   const meshPlates = useStore(canAddPlate);
@@ -122,42 +124,44 @@ export function CanvasToolbar() {
     {arranging && <ArrangeOptions at={arrangeAt.current}/>}
     <ToolButton icon="toolbar_orient" name="Auto orient" keys="Q" unavailable={!hasObjects ? 'add an object' : project && 'not in an opened 3MF project'} onClick={e => toolbarOperation('orient', e.shiftKey)}/>
     <MenuButton label="Add model" className="icon-btn tb-tool-btn" items={[{ label: 'Add model…', shortcut: `${MOD}+I`, action: openFileDialog }, { label: 'Import from URL…', action: () => openUrlImport() }]}><ToolGlyph name="toolbar_open" size={22} /></MenuButton>
-    <MenuButton className="btn-ghost canvas-more" label="Model tools" items={rare}>Tools<Caret/></MenuButton>
+    <MenuButton className="btn-ghost canvas-more" label="Model tools" items={rare}>{t('Tools')}<Caret/></MenuButton>
   </div>;
 }
 
 function ToolButton({ icon, name, keys, active = false, unavailable, onClick }: { icon: string; name: string; keys: string; active?: boolean; unavailable?: string | false; onClick(e: React.MouseEvent<HTMLButtonElement>): void }) {
-  return <button type="button" className={`icon-btn tb-tool-btn${active ? ' active' : ''}`} aria-label={`${name} (${keys})${unavailable ? `, ${unavailable}` : ''}`}
+  const t = useT();
+  return <button type="button" className={`icon-btn tb-tool-btn${active ? ' active' : ''}`} aria-label={`${t(name)} (${keys})${unavailable ? `, ${t(unavailable)}` : ''}`}
     aria-pressed={active} aria-disabled={unavailable ? true : undefined} onClick={(e) => { if (!unavailable) onClick(e); }}>
     <ToolGlyph name={icon} size={22} />
   </button>;
 }
 
 function ArrangeOptions({ at }: { at: HTMLElement | null }) {
+  const t = useT();
   const a = useSyncExternalStore(subscribeArrangeSettings, arrangeSettings);
   const hasObjects = useStore((s) => s.objects.length > 0);
   const r = at?.getBoundingClientRect();
   return <PagePortal>
-    <div className="manip-panel" role="dialog" aria-label="Arrange options" style={{ position: 'fixed', top: (r?.bottom ?? 40) + 8, left: r?.left ?? 0, zIndex: 5 }}>
+    <div className="manip-panel" role="dialog" aria-label={t('Arrange options')} style={{ position: 'fixed', top: (r?.bottom ?? 40) + 8, left: r?.left ?? 0, zIndex: 5 }}>
       <div className="manip-grid" style={{ gridTemplateColumns: '70px 140px 70px' }}>
-        <span>Spacing</span>
+        <span>{t('Spacing')}</span>
         <Range min={0} max={100} step={0.05} value={a.distance} onValueChange={(next) => setArrangeSettings({ distance: next })} />
         <Num value={a.distance} step={0.05} onCommit={(v) => setArrangeSettings({ distance: v })} />
-        <span style={{ gridColumn: '1 / -1' }}>Set to 0 for automatic spacing.</span>
+        <span style={{ gridColumn: '1 / -1' }}>{t('Set to 0 for automatic spacing.')}</span>
         <span style={{ gridColumn: '1 / -1' }} className="menu-sep" />
         <label className="select-row" style={{ gridColumn: '1 / -1' }}>
-          <Check checked={a.rotation} onCheckedChange={(next) => setArrangeSettings({ rotation: next })} />Auto rotate for arrangement
+          <Check checked={a.rotation} onCheckedChange={(next) => setArrangeSettings({ rotation: next })} />{t('Auto rotate for arrangement')}
         </label>
         {(
           <label className="select-row" style={{ gridColumn: '1 / -1' }}>
-            <Check checked={a.multiMaterials} onCheckedChange={(next) => setArrangeSettings({ multiMaterials: next })} />Allow multiple materials on same plate
+            <Check checked={a.multiMaterials} onCheckedChange={(next) => setArrangeSettings({ multiMaterials: next })} />{t('Allow multiple materials on same plate')}
           </label>
         )}
         <span style={{ gridColumn: '1 / -1' }} className="menu-sep" />
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button className="btn primary" disabled={!hasObjects} onClick={() => arrangeAll()}>Arrange</button>
-        <button className="btn" onClick={resetArrangeSettings}>Reset</button>
+        <button className="btn primary" disabled={!hasObjects} onClick={() => arrangeAll()}>{t('Arrange')}</button>
+        <button className="btn" onClick={resetArrangeSettings}>{t('Reset')}</button>
       </div>
     </div>
   </PagePortal>;
@@ -401,6 +405,7 @@ export function SliceNotification() {
 export { Toast } from './Notices';
 
 export function SlantPanel() {
+  const t = useT();
   const e = useStore((s) => (s.gizmo === 'slant' ? s.slant : null));
   const strict = useStore((s) => String(effectiveConfig(s, 'process').nonplanar_collision_check ?? 'warn') === 'block');
   if (!e) return null;
@@ -408,12 +413,12 @@ export function SlantPanel() {
   const deg = (v: number) => `${v.toFixed(1)}°`;
   return (
     <div className="manip-panel slant-panel">
-      <div className="manip-title">Slant plane</div>
-      <div className="slant-readout" aria-live="polite">{e.auto ? 'Auto: ' : ''}tilt {deg(e.tilt)} toward {e.dirAuto ? 'the best direction' : deg(e.dir)}</div>
+      <div className="manip-title">{t('Slant plane')}</div>
+      <div className="slant-readout" aria-live="polite">{e.auto ? `${t('Auto')}: ` : ''}{t('Tilt')} {deg(e.tilt)} → {e.dirAuto ? t('Auto') : deg(e.dir)}</div>
       <div className="slant-grid">
-        <span>Tilt</span><Num label="Tilt" value={e.tilt} onCommit={(tilt) => setSlant({ tilt })} /><span>°</span>
-        <span>Direction</span><Num label="Direction" value={e.dir} onCommit={(dir) => (dir < 0 ? setSlant({ dirAuto: true }) : setSlant({ dir }))} /><span>°</span>
-        <span>Start height</span><Num label="Start height" value={e.z} onCommit={(z) => setSlant({ z })} /><span>mm</span>
+        <span>{t('Tilt')}</span><Num label={t('Tilt')} value={e.tilt} onCommit={(tilt) => setSlant({ tilt })} /><span>°</span>
+        <span>{t('Direction')}</span><Num label={t('Direction')} value={e.dir} onCommit={(dir) => (dir < 0 ? setSlant({ dirAuto: true }) : setSlant({ dir }))} /><span>°</span>
+        <span>{t('Start height')}</span><Num label={t('Start height')} value={e.z} onCommit={(z) => setSlant({ z })} /><span>mm</span>
       </div>
       {e.limit !== undefined && (over
         ? <div className="slant-warn" role="alert">Steeper than the head reaches ({deg(e.limit)}) in this direction: {strict
@@ -421,10 +426,10 @@ export function SlantPanel() {
           : 'prints as set, though the head might give the part a little nudge'}</div>
         : <div className="slant-note">The head reaches {deg(e.limit)} in this direction</div>)}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button className="btn" disabled={e.auto} onClick={resetSlantAuto}>Reset to auto</button>
+        <button className="btn" disabled={e.auto} onClick={resetSlantAuto}>{t('Reset to auto')}</button>
         <span style={{ flex: 1 }} />
-        <button className="btn" onClick={closeSlantPlane}>Cancel</button>
-        <button className="btn primary" onClick={commitSlant}>Done</button>
+        <button className="btn" onClick={closeSlantPlane}>{t('Cancel')}</button>
+        <button className="btn primary" onClick={commitSlant}>{t('Done')}</button>
       </div>
     </div>
   );
@@ -433,6 +438,7 @@ export function SlantPanel() {
 const CutJoints = preloadable(() => import('./CutJoints'));
 
 export function CutPanel() {
+  const t = useT();
   const cut = useStore((s) => (s.gizmo === 'cut' ? s.cut : null));
   const can = useStore(canPerformCut);
   const joints = useStore((s) => !s.objects.find((o) => o.instances.some((i) => i.id === s.selected?.instance))?.project);
@@ -443,19 +449,19 @@ export function CutPanel() {
   const part = (label: string, colour: string, keep: boolean, onKeep: (v: boolean) => void, place: boolean, onPlace?: (v: boolean) => void) => (
     <>
       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <span style={{ width: 10, height: 10, background: colour, flex: 'none' }} />{label}
+        <span style={{ width: 10, height: 10, background: colour, flex: 'none' }} />{t(label)}
       </span>
-      <label className="select-row" style={{ whiteSpace: 'nowrap' }}><Check checked={keep} disabled={joined} onCheckedChange={(next) => onKeep(next)} />Keep</label>
+      <label className="select-row" style={{ whiteSpace: 'nowrap' }}><Check checked={keep} disabled={joined} onCheckedChange={(next) => onKeep(next)} />{t('Keep')}</label>
       <label className="select-row" style={{ whiteSpace: 'nowrap' }}>
-        <Check checked={keep && place} disabled={!keep || !onPlace} onCheckedChange={(next) => onPlace?.(next)} />Place on cut
+        <Check checked={keep && place} disabled={!keep || !onPlace} onCheckedChange={(next) => onPlace?.(next)} />{t('Place on cut')}
       </label>
     </>
   );
   return (
     <div className="manip-panel">
-      <div className="manip-title">Cut</div>
+      <div className="manip-title">{t('Cut')}</div>
       <div className="manip-grid">
-        <span>Cut position</span>
+        <span>{t('Cut position')}</span>
         <Num value={cut.z} onCommit={(z) => setCut({ z })} />
         <span>mm</span>
         <span />
@@ -463,32 +469,32 @@ export function CutPanel() {
       {joints && <Suspense fallback={null}><CutJoints /></Suspense>}
       <More id="cut">
         <div className="manip-grid">
-          <span>Rotation</span>
+          <span>{t('Rotation')}</span>
           <Num value={cut.rotX} onCommit={(rotX) => setCut({ rotX })} />
           <Num value={cut.rotY} onCommit={(rotY) => setCut({ rotY })} />
           <span>°</span>
-          <span style={{ gridColumn: '1 / -1' }}>After cut:</span>
+          <span style={{ gridColumn: '1 / -1' }}>{t('After cut:')}</span>
         </div>
         <label className="select-row" style={{ whiteSpace: 'nowrap' }}>
-          <Check checked={!!cut.toParts} disabled={joined} onCheckedChange={(next) => setCut({ toParts: next })} />Cut to parts
+          <Check checked={!!cut.toParts} disabled={joined} onCheckedChange={(next) => setCut({ toParts: next })} />{t('Cut to parts')}
         </label>
         {!cut.toParts && (
           <div style={{ display: 'grid', gridTemplateColumns: 'auto auto auto', gap: '0 12px', alignItems: 'center' }}>
             {part('Upper part', '#00ffff', cut.keepUpper, (keepUpper) => setCut({ keepUpper }), true)}
             {part('Lower part', '#ff00ff', cut.keepLower, (keepLower) => setCut({ keepLower }), cut.placeLower, (placeLower) => setCut({ placeLower }))}
             {cut.keepUpper && <label className="select-row" style={{ gridColumn: '2 / span 2', whiteSpace: 'nowrap' }}>
-              <Check checked={!!cut.flipUpper} onCheckedChange={(next) => setCut({ flipUpper: next })} />Flip upper part upside down
+              <Check checked={!!cut.flipUpper} onCheckedChange={(next) => setCut({ flipUpper: next })} />{t('Flip upper part upside down')}
             </label>}
           </div>
         )}
       </More>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button className="btn" onClick={() => void import('../plater/cutJoints').then((m) => setCut(m.flipped(getState(), cut)))}>Flip</button>
+        <button className="btn" onClick={() => void import('../plater/cutJoints').then((m) => setCut(m.flipped(getState(), cut)))}>{t('Flip')}</button>
         <button className="btn" disabled={!initial || (cut.z === initial.z && !cut.rotX && !cut.rotY && !cut.connectors?.length)}
-          onClick={() => initial && setCut({ z: initial.z, rotX: 0, rotY: 0, connectors: [] })}>Reset</button>
+          onClick={() => initial && setCut({ z: initial.z, rotX: 0, rotY: 0, connectors: [] })}>{t('Reset')}</button>
         <span style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!can} onClick={() => void import('../plater/cutPerform').then((m) => m.performCut())}>Perform cut</button>
-        <button className="btn" onClick={() => setState({ gizmo: 'none', cut: null })}>Cancel</button>
+        <button className="btn primary" disabled={!can} onClick={() => void import('../plater/cutPerform').then((m) => m.performCut())}>{t('Perform cut')}</button>
+        <button className="btn" onClick={() => setState({ gizmo: 'none', cut: null })}>{t('Cancel')}</button>
       </div>
     </div>
   );
@@ -497,6 +503,7 @@ export function CutPanel() {
 const PAINT_TITLE: Record<PaintKind, string> = { support: 'Support painting', seam: 'Seam painting', fuzzy: 'Fuzzy skin painting', color: 'Color painting' };
 
 export function PaintPanel() {
+  const tr = useT();
   const kind = useStore((s) => (isPaint(s.gizmo) ? s.gizmo : null));
   const object = useStore((s) => s.objects.find((o) => o.id === s.selected?.object));
   const t = useSyncExternalStore(subscribePaintTool, paintTool);
@@ -515,49 +522,49 @@ export function PaintPanel() {
   const painted = !!paintOf(object, kind) || !!object.volumes?.some((v) => v.type === 'part' && paintOf(v, kind));
   return (
     <div className="manip-panel">
-      <div className="manip-title">{PAINT_TITLE[kind]}</div>
+      <div className="manip-title">{tr(PAINT_TITLE[kind])}</div>
       <div className="manip-grid" style={{ gridTemplateColumns: 'auto auto auto' }}>
         {kind === 'color' && (
           <>
-            <span>Filaments</span>
+            <span>{tr('Filaments')}</span>
             <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', gridColumn: 'span 2' }}>
               {filaments.slice(0, EXTRUDERS_LIMIT).map((c, i) => (
                 <button key={i} type="button" className={`paint-filament ${t.filament === i + 1 ? 'active' : ''}`} style={{ background: c }}
-                  aria-label={`Filament ${i + 1}`} aria-pressed={t.filament === i + 1} onClick={() => setPaintTool({ filament: i + 1 })}>{i + 1}</button>
+                  aria-label={`${tr('Filament')} ${i + 1}`} aria-pressed={t.filament === i + 1} onClick={() => setPaintTool({ filament: i + 1 })}>{i + 1}</button>
               ))}
             </span>
           </>
         )}
         {kind === 'color' && filaments.length > 1 && <span style={{ gridColumn: '1 / -1' }}><Suspense fallback={null}><RemapFilaments object={object} colours={filaments} /></Suspense></span>}
-        <span>Tool type</span>
+        <span>{tr('Tool type')}</span>
         <span style={{ display: 'flex', gap: 2, gridColumn: 'span 2' }}>
-          {tools.map(([id, icon, title]) => <IconButton key={id} icon={icon} title={title} size={20} active={tool === id}
+          {tools.map(([id, icon, title]) => <IconButton key={id} icon={icon} title={tr(title)} size={20} active={tool === id}
             disabled={id === 'layer' && !layerEnabled} onClick={() => setPaintTool({ tool: id })} />)}
         </span>
         {gap ? (
           <>
-            <span>Gap area</span>
+            <span>{tr('Gap area')}</span>
             <Range min={GAP_AREA.min} max={GAP_AREA.max} step={GAP_AREA.step} value={t.gapArea} onValueChange={(next) => setPaintTool({ gapArea: next })} />
             <Num value={t.gapArea} step={GAP_AREA.step} onCommit={(v) => setPaintTool({ gapArea: v })} />
             <span />
             <button className="btn" style={{ gridColumn: 'span 2', justifySelf: 'start' }} disabled={!(t.gapArea > 0) || !painted}
-              onClick={() => mapPaint(object.id, kind, PAINT_STEP[kind], (x, scale) => gapFill(x.geometry, paintOf(x, kind), t.gapArea / (scale * scale)))}>Apply</button>
+              onClick={() => mapPaint(object.id, kind, PAINT_STEP[kind], (x, scale) => gapFill(x.geometry, paintOf(x, kind), t.gapArea / (scale * scale)))}>{tr('Apply')}</button>
           </>
         ) : triangle ? null : layer ? (
           <>
-            <span>Layers</span>
-            <Range min={LAYERS.min} max={LAYERS.max} step={LAYERS.step} value={t.layers} aria-label="Layers" onValueChange={(next) => setPaintTool({ layers: next })} />
-            <Num label="Layers" value={t.layers} step={LAYERS.step} onCommit={(v) => setPaintTool({ layers: v })} />
+            <span>{tr('Layers')}</span>
+            <Range min={LAYERS.min} max={LAYERS.max} step={LAYERS.step} value={t.layers} aria-label={tr('Layers')} onValueChange={(next) => setPaintTool({ layers: next })} />
+            <Num label={tr('Layers')} value={t.layers} step={LAYERS.step} onCommit={(v) => setPaintTool({ layers: v })} />
           </>
         ) : height ? (
           <>
-            <span>Height range</span>
-            <Range min={HEIGHT.min} max={HEIGHT.max} step={HEIGHT.step} value={t.height} aria-label="Height range" onValueChange={(next) => setPaintTool({ height: next })} />
-            <Num label="Height range" value={t.height} step={HEIGHT.step} onCommit={(v) => setPaintTool({ height: v })} />
+            <span>{tr('Height range')}</span>
+            <Range min={HEIGHT.min} max={HEIGHT.max} step={HEIGHT.step} value={t.height} aria-label={tr('Height range')} onValueChange={(next) => setPaintTool({ height: next })} />
+            <Num label={tr('Height range')} value={t.height} step={HEIGHT.step} onCommit={(v) => setPaintTool({ height: v })} />
           </>
         ) : fill && kind === 'color' && !t.edges ? null : (
           <>
-            <span>{fill ? 'Smart fill angle' : 'Brush size'}</span>
+            <span>{tr(fill ? 'Smart fill angle' : 'Brush size')}</span>
             <Range min={fill ? ANGLE.min : RADIUS.min} max={fill ? ANGLE.max : RADIUS.max} step={fill ? ANGLE.step : RADIUS.step}
               value={fill ? t.angle : t.radius} onValueChange={(next) => setPaintTool(fill ? { angle: next } : { radius: next })} />
             <Num value={fill ? t.angle : t.radius} step={fill ? ANGLE.step : RADIUS.step} onCommit={(v) => setPaintTool(fill ? { angle: v } : { radius: v })} />
@@ -565,26 +572,26 @@ export function PaintPanel() {
         )}
         {kind === 'color' && fill && (
           <label className="select-row" style={{ gridColumn: '1 / -1' }}>
-            <Check checked={t.edges} onCheckedChange={(next) => setPaintTool({ edges: next })} />Edge detection
+            <Check checked={t.edges} onCheckedChange={(next) => setPaintTool({ edges: next })} />{tr('Edge detection')}
           </label>
         )}
         {kind === 'support' && !gap && (
           <label className="select-row" style={{ gridColumn: '1 / -1' }}>
-            <Check checked={t.overhangsOnly} onCheckedChange={(next) => setPaintTool({ overhangsOnly: next })} />On highlighted overhangs only
+            <Check checked={t.overhangsOnly} onCheckedChange={(next) => setPaintTool({ overhangsOnly: next })} />{tr('On highlighted overhangs only')}
           </label>
         )}
         {kind === 'support' && (
           <>
             <span style={{ gridColumn: '1 / -1' }} className="menu-sep" />
-            <span>Highlight overhangs</span>
-            <Range min={0} max={90} step={1} value={t.highlight} aria-label="Highlight overhangs" onValueChange={(next) => setPaintTool({ highlight: next })} />
+            <span>{tr('Highlight overhangs')}</span>
+            <Range min={0} max={90} step={1} value={t.highlight} aria-label={tr('Highlight overhangs')} onValueChange={(next) => setPaintTool({ highlight: next })} />
             <Num value={t.highlight} step={1} onCommit={(v) => setPaintTool({ highlight: v })} />
           </>
         )}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button className="btn" disabled={!painted} onClick={() => mapPaint(object.id, kind, PAINT_STEP[kind], () => null)}>Erase all</button>
-        <button className="btn primary" onClick={() => setState({ gizmo: 'none' })}>Done</button>
+        <button className="btn" disabled={!painted} onClick={() => mapPaint(object.id, kind, PAINT_STEP[kind], () => null)}>{tr('Erase all')}</button>
+        <button className="btn primary" onClick={() => setState({ gizmo: 'none' })}>{tr('Done')}</button>
       </div>
     </div>
   );

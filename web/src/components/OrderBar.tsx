@@ -1,4 +1,5 @@
 import { Range } from './Range';
+import { useT } from '../i18n';
 import { pauseViewer, playViewer, scrubViewer } from '../flow/viewer';
 import { useStore } from '../state/store';
 import { Dropdown } from './Dropdown';
@@ -22,6 +23,7 @@ export function OrderBar({ data, at, onSeek, gcodeOpen, onGcode, oneLayer, onOne
   oneLayer: boolean;
   onOneLayer(): void;
 }) {
+  const t = useT();
   const active = useStore(s => s.tab === 'preview');
   const last = Math.max(1, data.loaded - 1);
   const state = usePlayback();
@@ -86,21 +88,21 @@ export function OrderBar({ data, at, onSeek, gcodeOpen, onGcode, oneLayer, onOne
   const k = layerOfMove(data, at);
   const total = data.totalTime(0), scale = total > 0 && data.totalElapsed ? total / data.totalElapsed : 1;
   return (
-    <div ref={bar} className="order-bar" role="group" aria-label="Playback">
+    <div ref={bar} className="order-bar" role="group" aria-label={t('Playback')}>
       <span className="ob-transport">
-        <button type="button" className="ob-btn ob-step" aria-label="Previous move" onClick={() => step(-1)}><Glyph name="prev" /></button>
-        <button type="button" className="ob-btn ob-play" aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing} onClick={() => playing ? pauseViewer() : playViewer()}>
+        <button type="button" className="ob-btn ob-step" aria-label={t('Previous move')} onClick={() => step(-1)}><Glyph name="prev" /></button>
+        <button type="button" className="ob-btn ob-play" aria-label={t(playing ? 'Pause' : 'Play')} aria-pressed={playing} onClick={() => playing ? pauseViewer() : playViewer()}>
           <Glyph name={playing ? 'pause' : 'play'} />
         </button>
-        <button type="button" className="ob-btn ob-step" aria-label="Next move" onClick={() => step(1)}><Glyph name="next" /></button>
+        <button type="button" className="ob-btn ob-step" aria-label={t('Next move')} onClick={() => step(1)}><Glyph name="next" /></button>
       </span>
-      <span className="ob-time" aria-label="Elapsed time">{spacedTime(data.elapsedAt(at) * scale)}</span>
-      <Range min={1} max={last} value={Math.min(at, last)} aria-label="Print order" onValueChange={seek} />
-      <span className="ob-layer">Layer {k == null ? '–' : k + 1}/{data.layers.length}</span>
-      <Dropdown className="ob-rate" aria-label="Playback speed" value={rate} onValueChange={(next) => playback.send({ type: 'RATE', rate: Number(next) })} options={[...RATES.map((r) => ({ value: r, label: <>{r}×</> }))]} />
+      <span className="ob-time" aria-label={t('Elapsed time')}>{spacedTime(data.elapsedAt(at) * scale)}</span>
+      <Range min={1} max={last} value={Math.min(at, last)} aria-label={t('Print order')} onValueChange={seek} />
+      <span className="ob-layer">{t('Layer')} {k == null ? '–' : k + 1}/{data.layers.length}</span>
+      <Dropdown className="ob-rate" aria-label={t('Playback speed')} value={rate} onValueChange={(next) => playback.send({ type: 'RATE', rate: Number(next) })} options={[...RATES.map((r) => ({ value: r, label: <>{r}×</> }))]} />
       <span className="ob-seg">
-        <button type="button" className="ob-btn ob-one" aria-label="Show one layer (L)" aria-pressed={oneLayer} onClick={onOneLayer}><Glyph name="layers" /></button>
-        <button type="button" className="ob-btn ob-gcode" aria-label="G-code viewer (C)" aria-pressed={gcodeOpen} onClick={onGcode}><Glyph name="code" /></button>
+        <button type="button" className="ob-btn ob-one" aria-label={t('Show one layer (L)')} aria-pressed={oneLayer} onClick={onOneLayer}><Glyph name="layers" /></button>
+        <button type="button" className="ob-btn ob-gcode" aria-label={t('G-code viewer (C)')} aria-pressed={gcodeOpen} onClick={onGcode}><Glyph name="code" /></button>
       </span>
     </div>
   );

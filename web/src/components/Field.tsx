@@ -10,6 +10,7 @@ import { effectiveConfig, getState, resetOption, setOption, toast, useStore } fr
 import { fieldIssue, fieldNumber, fieldRange } from './field-validation';
 import { Glyph } from './Glyph';
 import { MODE_HELP, MODE_LABELS } from '../nonplanar-mode';
+import { t, tModeHelp, tModeLabel, tOptionEnum, tOptionLabel, tOptionTooltip, tSideText, useLocale } from '../i18n';
 import { LabelTip, SourceGlyph } from './InfoTip';
 import { displayLabel } from './fields/labels';
 import { display } from '../profiles/format';
@@ -72,7 +73,10 @@ function defaultText(def: OptionDef): string | undefined {
   const raw = def.default === undefined ? '' : asText(def.default);
   if (raw === '') return undefined;
   const at = def.enum_values?.indexOf(raw) ?? -1;
-  if (at >= 0) return (def.key === 'nonplanar_mode' ? MODE_LABELS[raw] : undefined) ?? def.enum_labels?.[at] ?? raw;
+  if (at >= 0) {
+    const base = (def.key === 'nonplanar_mode' ? MODE_LABELS[raw] : undefined) ?? def.enum_labels?.[at] ?? raw;
+    return def.key === 'nonplanar_mode' ? tModeLabel(raw, base) : tOptionEnum(def.key, raw, base);
+  }
   return fieldNumber(raw, def);
 }
 
@@ -114,6 +118,7 @@ export const Field = memo(function Field(props: {
   mode?: string;
 }) {
   useTooltips();
+  useLocale();
   const [unmixed, setUnmixed] = useState(false);
   const fieldRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => setUnmixed(false), [props.mixed]);
@@ -134,8 +139,10 @@ export const Field = memo(function Field(props: {
     if (system !== undefined && sameValue(key, next, system) && !props.onSet) reset(key);
     else set(key, next);
   };
-  const fullLabel = props.label ?? (def.label || def.full_label || key);
-  const label = props.label === undefined ? displayLabel(key, fullLabel) : fullLabel;
+  const rawFullLabel = props.label ?? (def.label || def.full_label || key);
+  const customLabel = props.label !== undefined && props.label !== def.label && props.label !== def.full_label;
+  const fullLabel = customLabel ? t(props.label!) : tOptionLabel(key, rawFullLabel);
+  const label = props.label === undefined ? tOptionLabel(key, displayLabel(key, rawFullLabel)) : customLabel ? t(props.label) : tOptionLabel(key, props.label);
   const modified = !!props.dirty;
   const sourced = props.source === 'auto' || props.source === 'printer', glyph = <SourceGlyph text={props.sourceText}/>;
   const glyphInUnit = sourced && !props.widget && NUMERIC.has(def.type) && !def.multiline && !(props.mixed && !unmixed);
@@ -148,11 +155,12 @@ export const Field = memo(function Field(props: {
   const shown = def.nullable && !(overridable ? checked : real(value) !== undefined) ? fallback : value;
   const isOn = shown === true || shown === 'true' || shown === '1' || shown === 1;
   const locked = !!props.disabled || !!def.readonly || (overridable && !checked);
-  const disabledReason = def.readonly ? 'This setting is locked in the current profile.' : props.disabled ? 'This setting isn\'t available with your current printer and print profile combination.' : overridable && !checked ? 'Turn on the override toggle first to customize this value.' : undefined;
-  const hint = CHOICE_HINTS[key]?.[asText(value)];
-  const help = props.tooltip || def.tooltip;
+  const disabledReason = def.readonly ? t('This setting is locked in the current profile.') : props.disabled ? t('This setting isn\'t available with your current printer and print profile combination.') : overridable && !checked ? t('Turn on the override toggle first to customize this value.') : undefined;
+  const rawHint = CHOICE_HINTS[key]?.[asText(value)];
+  const hint = rawHint ? (key === 'nonplanar_mode' ? tModeHelp(asText(value), rawHint) : rawHint) : undefined;
+  const help = props.tooltip || tOptionTooltip(key, def.tooltip);
 
-  const was = system !== undefined ? `Was ${display(key, elementOf(system, idx, vector) ?? system)}` : (props.resetTitle ?? 'Reset');
+  const was = system !== undefined ? t('Was {value}', { value: display(key, elementOf(system, idx, vector) ?? system) }) : (props.resetTitle ? t(props.resetTitle) : t('Reset'));
   return (
     <div className={`opt-line ${def.full_width || def.multiline ? 'full' : ''} ${isSwitch ? 'is-switch' : ''}`} data-opt={key} data-source={props.source} data-modified={modified ? 'unsaved' : undefined} onClick={isSwitch && !locked ? (e) => {
       if (!(e.target as HTMLElement).closest('input, button')) commit(isOn ? '0' : '1');
@@ -162,7 +170,7 @@ export const Field = memo(function Field(props: {
         onCheckedChange={(next) => { if (!next) commit('nil'); else if (!rejectField(asText(fallback), asText(value ?? ''), def, label)) commit(fallback); }} />}
         {props.hideLabel ? <span className="opt-label-text">{label}</span> : <LabelTip label={label} full={fullLabel}>
           <strong>{fullLabel}</strong>{hint && !help?.includes(hint) && <p>{hint}</p>}{help && <HelpText text={help} current={hint}/>}
-          {defaultText(def) && <p className="info-meta">Default {defaultText(def)}</p>}
+          {defaultText(def) && <p className="info-meta">{t('Default')} {defaultText(def)}</p>}
           {!def.enum_values?.length && fieldRange(def) && <p className="info-meta">{fieldRange(def)}</p>}
           <code>{key}</code></LabelTip>}
       {props.overriddenBy && <span className="opt-object-dot" role="img" aria-label={`Also set on ${props.overriddenBy}`} title={`Also set on ${props.overriddenBy}`}/>}</span>
@@ -171,10 +179,10 @@ export const Field = memo(function Field(props: {
           {props.widget ?? (props.mixed && !unmixed
             ? <button type="button" className="field-mixed" aria-label={`${label}: mixed values ${props.mixed}; set one value`}
               onClick={() => { setUnmixed(true); requestAnimationFrame(() => fieldRef.current?.querySelector<HTMLElement>('input, button, [role=combobox]')?.focus()); }}>
-              <span>Mixed</span><span className="field-mixed-values">{props.mixed}</span></button>
+              <span>{t('Mixed')}</span><span className="field-mixed-values">{props.mixed}</span></button>
             : <Widget def={def} label={label} value={shown} onCommit={commit} glyph={glyphInUnit ? glyph : undefined} />)}
         </LabelId.Provider>
-        {def.sidetext && (props.widget || !NUMERIC.has(def.type)) && <span className="opt-side">{def.sidetext}</span>}
+        {def.sidetext && (props.widget || !NUMERIC.has(def.type)) && <span className="opt-side">{tSideText(def.sidetext)}</span>}
         {modified && !props.scope && <button type="button" className="reset-icon field-reset" title={was} aria-label={`${label}: ${was}`}
           onClick={() => reset(key)}><Glyph name="undo" size={14} /></button>}
       </fieldset>
@@ -195,7 +203,7 @@ function SlotChoice({ value, onCommit }: { value: string; onCommit: (v: ConfigVa
   const type = (i: number) => { const t = effectiveConfig(getState(), 'filament', i).filament_type; return String(Array.isArray(t) ? t[0] : t ?? ''); };
   const known = value === '0' || (Number(value) >= 1 && Number(value) <= slots.length);
   return (
-    <Dropdown className="combo" {...useLabel()} value={value} onValueChange={onCommit} options={[{ value: "0", label: 'Default' }, ...slots.map((_, i) => ({ value: String(i + 1), label: <>{i + 1}: {type(i)}</> })), ...(!known ? [{ value, label: value }] : [])]} />
+    <Dropdown className="combo" {...useLabel()} value={value} onValueChange={onCommit} options={[{ value: "0", label: t('Default') }, ...slots.map((_, i) => ({ value: String(i + 1), label: <>{i + 1}: {type(i)}</> })), ...(!known ? [{ value, label: value }] : [])]} />
   );
 }
 
@@ -211,15 +219,15 @@ function Widget({ def, label, value, onCommit, glyph }: { def: OptionDef; label:
   }
   if (def.enum_values?.length && /^(select_open|[if]_enum_open)$/.test(def.gui_type ?? '')) {
     if (NUMERIC.has(def.type)) return <OpenNumber def={def} label={label} value={asText(value)} onCommit={onCommit} />;
-    return <EditableDropdown {...named} value={asText(value)} readOnly={def.readonly} onValueChange={onCommit} className="text" options={def.enum_values.map((v,i) => ({value: v, label: def.enum_labels?.[i] ?? v}))} />;
+    return <EditableDropdown {...named} value={asText(value)} readOnly={def.readonly} onValueChange={onCommit} className="text" options={def.enum_values.map((v,i) => ({value: v, label: tOptionEnum(def.key, v, def.enum_labels?.[i] ?? v)}))} />;
   }
   if ((base === 'enum' || def.enum_values) && def.enum_values?.length) {
     const v = asText(value);
     const known = def.enum_values.includes(v);
-    const labels = def.enum_values.map((ev, i) => def.enum_labels?.[i] ?? ev);
+    const labels = def.enum_values.map((ev, i) => tOptionEnum(def.key, ev, def.enum_labels?.[i] ?? ev));
     return (
       <Dropdown className="combo" {...named} value={v} disabled={def.readonly} onValueChange={onCommit} options={[...(!known ? [{ value: v, label: v }] : []), ...def.enum_values.map((ev, i) => (
-          ({ value: ev, label: def.enum_notes?.[i] ? <>{labels[i]}<span className="menu-note">{def.enum_notes[i]}</span></> : labels[i], search: labels[i], disabled: def.enum_disabled?.includes(ev) })
+          ({ value: ev, label: def.enum_notes?.[i] ? <>{labels[i]}<span className="menu-note">{t(def.enum_notes[i]!)}</span></> : labels[i], search: labels[i], disabled: def.enum_disabled?.includes(ev) })
         ))]} />
     );
   }
@@ -228,9 +236,9 @@ function Widget({ def, label, value, onCommit, glyph }: { def: OptionDef; label:
     return <ColorPicker {...named} label={def.label || def.full_label || "Color"} value={v.slice(0, 7)} onCommit={onCommit} disabled={def.readonly}/>;
   }
   if (def.multiline || (base === 'string' && /gcode|notes|post_process/.test(def.key))) {
-    return <TextBox value={asText(value)} multiline onCommit={onCommit} readOnly={def.readonly} placeholder={DESKTOP_ONLY.has(def.key) ? DESKTOP_ONLY_HINT : undefined} />;
+    return <TextBox value={asText(value)} multiline onCommit={onCommit} readOnly={def.readonly} placeholder={DESKTOP_ONLY.has(def.key) ? t(DESKTOP_ONLY_HINT) : undefined} />;
   }
-  return <TextBox value={asText(value)} label={label} numeric={NUMERIC.has(def.type)} spin={base === 'int'} def={def} onCommit={onCommit} readOnly={def.readonly} glyph={glyph} placeholder={DESKTOP_ONLY.has(def.key) ? DESKTOP_ONLY_HINT : undefined} />;
+  return <TextBox value={asText(value)} label={label} numeric={NUMERIC.has(def.type)} spin={base === 'int'} def={def} onCommit={onCommit} readOnly={def.readonly} glyph={glyph} placeholder={DESKTOP_ONLY.has(def.key) ? t(DESKTOP_ONLY_HINT) : undefined} />;
 }
 
 function OpenNumber({ def, label, value, onCommit }: { def: OptionDef; label: string; value: string; onCommit: (v: ConfigValue) => void }) {
@@ -241,7 +249,7 @@ function OpenNumber({ def, label, value, onCommit }: { def: OptionDef; label: st
   return <span className="control-stack">
     <EditableDropdown {...named} value={value} readOnly={def.readonly} className="text num" aria-invalid={!!issue || undefined} aria-describedby={issue ? errorId : undefined}
       onInputValueChange={setDraft} onValueChange={(next) => { setDraft(next); if (next !== value && !def.readonly && !rejectField(next, value, def, label)) onCommit(next); }}
-      options={def.enum_values!.map((v, i) => ({ value: v, label: def.enum_labels?.[i] ?? v }))} />
+      options={def.enum_values!.map((v, i) => ({ value: v, label: tOptionEnum(def.key, v, def.enum_labels?.[i] ?? v) }))} />
     {issue && <span className="control-error" id={errorId} role="status">{issue.inline}</span>}
   </span>;
 }
@@ -336,7 +344,7 @@ function TextBox(props: { value: string; label?: string; multiline?: boolean; nu
           else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepNumber(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey, true); }
         }}
       />
-      {(unit || props.glyph) && <span className="control-unit"><span aria-hidden>{unit}</span>{props.glyph}</span>}
+      {(unit || props.glyph) && <span className="control-unit"><span aria-hidden>{unit ? tSideText(unit) : unit}</span>{props.glyph}</span>}
       <span className="number-steps"><button type="button" tabIndex={-1} aria-label="Increase value" disabled={props.readOnly} onMouseDown={e => e.preventDefault()} onClick={(e) => stepNumber(1, e.shiftKey)}>+</button><button type="button" tabIndex={-1} aria-label="Decrease value" disabled={props.readOnly} onMouseDown={e => e.preventDefault()} onClick={(e) => stepNumber(-1, e.shiftKey)}>−</button></span>
       {issue && <span className="control-error" id={errorId} role="status">{issue.inline}</span>}
     </span>

@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { useT } from '../i18n';
 import * as THREE from 'three';
 import { getState, setState, useStore, type PlateObject } from '../state/store';
 import { instanceBox, instanceMatrix } from '../plater/geometry';
@@ -23,6 +24,7 @@ function objectStats(o: PlateObject): Stats {
 const idle = (f: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f) : setTimeout(f, 50));
 
 export default function ObjectInfo() {
+  const t = useT();
   const statsVersion = useSyncExternalStore(subscribeMeshStats, meshStatsVersion);
   const objects = useStore((s) => s.objects);
   const sel = useStore((s) => s.selected);
@@ -47,14 +49,14 @@ export default function ObjectInfo() {
   const st = objectStats(o), inst = o.instances.find((i) => i.id === sel!.instance) ?? o.instances[0];
   const size = instanceBox(o, inst).getSize(new THREE.Vector3());
   return (
-    <div className="object-info" role="status" aria-label="Object info">
+    <div className="object-info" role="status" aria-label={t('Object info')}>
       <span><Copyable value={`${lengthDigits(size.x, 2)} × ${lengthDigits(size.y, 2)} × ${lengthDigits(size.z, 2)} ${units}`} /></span>
       <span><Copyable value={volumeText(st.volume)} /></span>
-      <span className="object-info-tris"><Copyable value={`${st.triangles.toLocaleString('en-US')} triangles`} /></span>
-      {o.sourceUrl && <a className="notif-link" href={o.sourceUrl} target="_blank" rel="noopener noreferrer" title={o.sourceUrl}>Source URL</a>}
+      <span className="object-info-tris"><Copyable value={t('{n} triangles', { n: st.triangles.toLocaleString('en-US') })} /></span>
+      {o.sourceUrl && <a className="notif-link" href={o.sourceUrl} target="_blank" rel="noopener noreferrer" title={o.sourceUrl}>{t('Source URL')}</a>}
       {st.openEdges > 0 && <span className="object-info-error">
-        {st.openEdges} non-manifold edge{st.openEdges === 1 ? '' : 's'}
-        {<button type="button" className="notif-link" onClick={() => void import('../plater/meshOps').then((m) => m.fixModel(o.id))}>Fix Model</button>}
+        {t('{n} non-manifold edges', { n: st.openEdges })}
+        {<button type="button" className="notif-link" onClick={() => void import('../plater/meshOps').then((m) => m.fixModel(o.id))}>{t('Fix Model')}</button>}
       </span>}
     </div>
   );

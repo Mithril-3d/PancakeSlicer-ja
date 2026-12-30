@@ -28,6 +28,7 @@ const updates = (category: 'server' | 'desktop'): Row => {
 
 export const SECTIONS: readonly Section[] = [
   { category: 'general', title: 'Appearance', rows: [
+    own('language', 'Language', panels.Language, 'language locale japanese english 日本語 言語'),
     own('theme', 'Theme', panels.Theme, 'dark light system colour color mode appearance'),
     own('canvas', '3D background', panels.Canvas, 'canvas viewport dark light grey gray'),
     own('units', 'Measurements', panels.UnitsChoice, 'units millimeters inches mm in metric imperial'),

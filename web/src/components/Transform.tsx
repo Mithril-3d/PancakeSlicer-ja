@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useT } from '../i18n';
 import { preloadable } from '../preloadable';
 import { Glyph } from './Glyph';
 import { Popover } from 'radix-ui';
@@ -32,9 +33,10 @@ function setRotation(objectId: number, instanceId: number, rot: [number, number,
 }
 
 export function CoordToggle({ value, onChange, enabled }: { value: 'world' | 'object'; onChange: (v: 'world' | 'object') => void; enabled: boolean }) {
+  const t = useT();
   return (
     <Dropdown aria-label="Coordinates" value={value} disabled={!enabled} onValueChange={(next) => onChange(next as 'world' | 'object')}
-      options={[{ value: 'world', label: 'World' }, { value: 'object', label: 'Object' }]} />
+      options={[{ value: 'world', label: t('World') }, { value: 'object', label: t('Object') }]} />
   );
 }
 

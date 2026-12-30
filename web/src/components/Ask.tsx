@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { useT } from '../i18n';
 import { Check } from './Check';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
 
@@ -41,6 +42,7 @@ export const importObjectsDialog = (file: string, count: number, skipped: string
     .then((v) => v === null ? null : settings ? (v === 'alternative' ? 'import' : 'settings') : v === 'alternative' ? 'new' : 'import');
 
 function AskDialog({ a }: { a: Ask }) {
+  const t = useT();
   const [text, setText] = useState(a.value ?? '');
   const done = (v: string | null) => {
     show(null);
@@ -51,26 +53,26 @@ function AskDialog({ a }: { a: Ask }) {
   const checked: string[] = a.checks ? JSON.parse(text) as string[] : [];
   const toggle = (id: string, on: boolean) => setText(JSON.stringify(a.checks!.map((c) => c.id).filter((c) => c === id ? on : checked.includes(c))));
   return (
-    <Modal size="s" alert label={a.title} onClose={() => done(null)}>
+    <Modal size="s" alert label={t(a.title)} onClose={() => done(null)}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); if (!problem) done(a.value === undefined ? '' : text); }}>
-        <ModalTitle title={a.title} onClose={() => done(null)} />
+        <ModalTitle title={t(a.title)} onClose={() => done(null)} />
         <ModalBody>
-          {a.range ? <label className="form-row"><span>{a.message}</span>
+          {a.range ? <label className="form-row"><span>{a.message ? t(a.message) : a.message}</span>
             <input className="text num" type="number" min={a.range[0]} max={a.range[1]} step={a.step} value={text} onChange={(e) => setText(e.target.value)} /></label>
-            : a.message && <p className="ask-message">{a.message}</p>}
-          {a.choices && <div className="ask-choices" role="radiogroup" aria-label={a.title}>{a.choices.map((c, i) => (
-            <label key={c} className="select-row"><input type="radio" name="ask-choice" checked={text === String(i)} onChange={() => setText(String(i))} />{c}</label>
+            : a.message && <p className="ask-message">{t(a.message)}</p>}
+          {a.choices && <div className="ask-choices" role="radiogroup" aria-label={t(a.title)}>{a.choices.map((c, i) => (
+            <label key={c} className="select-row"><input type="radio" name="ask-choice" checked={text === String(i)} onChange={() => setText(String(i))} />{t(c)}</label>
           ))}</div>}
-          {a.checks && <div className="ask-choices" role="group" aria-label={a.title}>{a.checks.map((c) => (
-            <label key={c.id} className="select-row"><Check checked={checked.includes(c.id)} onCheckedChange={(on) => toggle(c.id, on)} />{c.label}</label>
+          {a.checks && <div className="ask-choices" role="group" aria-label={t(a.title)}>{a.checks.map((c) => (
+            <label key={c.id} className="select-row"><Check checked={checked.includes(c.id)} onCheckedChange={(on) => toggle(c.id, on)} />{t(c.label)}</label>
           ))}</div>}
-          {a.value !== undefined && !a.range && !a.choices && !a.checks && <input className="text" aria-label={a.title} aria-invalid={!!problem || undefined} value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.currentTarget.select()} />}
-          {problem && <p className="ask-problem" role="alert">{problem}</p>}
+          {a.value !== undefined && !a.range && !a.choices && !a.checks && <input className="text" aria-label={t(a.title)} aria-invalid={!!problem || undefined} value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.currentTarget.select()} />}
+          {problem && <p className="ask-problem" role="alert">{t(problem)}</p>}
         </ModalBody>
         <ModalFooter>
-          {a.buttons?.[1] !== null && <button type="button" className="btn" onClick={() => done(null)}>{a.buttons?.[1] ?? 'Cancel'}</button>}
-          {a.alternative && <button type="button" className="btn" onClick={() => done('alternative')}>{a.alternative}</button>}
-          <button type="submit" className={a.danger ? 'btn-danger' : 'btn-primary'} disabled={!!problem}>{primary}</button>
+          {a.buttons?.[1] !== null && <button type="button" className="btn" onClick={() => done(null)}>{t(a.buttons?.[1] ?? 'Cancel')}</button>}
+          {a.alternative && <button type="button" className="btn" onClick={() => done('alternative')}>{t(a.alternative)}</button>}
+          <button type="submit" className={a.danger ? 'btn-danger' : 'btn-primary'} disabled={!!problem}>{t(primary)}</button>
         </ModalFooter>
       </form>
     </Modal>

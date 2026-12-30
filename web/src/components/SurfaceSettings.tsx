@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ModeCheckDialog } from './ModeCheckDialog';
 import { openSlideOutEditor } from '../navigation';
 import { probeEngine, useEngineHealth } from '../flow/engine-health';
 import type { Config, ConfigValue } from '../api/types';
@@ -23,6 +24,7 @@ const openMethodChoice = (key: string) => {
   trigger?.focus(); trigger?.click();
 };
 import { MODE_LABELS, MODE_HELP as BASE_MODE_HELP } from '../nonplanar-mode';
+import { t, tGroupTitle, tModeHelp, tModeLabel, useT } from '../i18n';
 const OFFERED_MODES = ['off', 'nonplanar_top', 'smooth_morph', 'stress', 'slant', 'conformal_layers', 'auto'], ROTARY_MODES = ['multiplanar', 'field'];
 const MODE_HELP: Record<string, string> = {
   ...BASE_MODE_HELP,
@@ -33,8 +35,11 @@ export function methodModes(current: string, availability: MethodAvailabilityRes
   const offered = [...OFFERED_MODES, ...availability.printer.rotary ? ROTARY_MODES : []];
   const values = offered.includes(current) ? offered : [current, ...offered];
   const def = OPTIONS.nonplanar_mode;
-  return {enum_values: values, enum_labels: values.map(v => MODE_LABELS[v] ?? def?.enum_labels?.[def.enum_values?.indexOf(v) ?? -1] ?? v),
-    tooltip: offered.map(v => MODE_HELP[v]).join('\n')};
+  return {
+    enum_values: values,
+    enum_labels: values.map(v => tModeLabel(v, MODE_LABELS[v] ?? def?.enum_labels?.[def.enum_values?.indexOf(v) ?? -1] ?? v)),
+    tooltip: offered.map(v => tModeHelp(v, MODE_HELP[v] ?? '')).join('\n'),
+  };
 }
 const TOP_LAYERS = 'nonplanar_curved_top_layers', TOP_DIRECTION = 'nonplanar_top_direction', SLANT_DIRECTION = 'nonplanar_slant_direction';
 const MORPH = 'nonplanar_slant_morph_layers', WAVE = 'nonplanar_wave', GRAIN = 'nonplanar_grain', ZAA = 'zaa_enabled', PLANE = 'slant_plane';
@@ -81,6 +86,9 @@ const groupId = (title: string) => `process/Quality/${title}`;
 const CLEARANCE_GROUP = 'Head clearance', TUNING_GROUP = 'Advanced non-planar';
 
 export function SurfaceSettings({config,system,availability,editor,unsaved,uiMode,legacyKeys = [],readOnly = false}: {config:Config;system:Config;availability:MethodAvailabilityResult;editor?:ProfileFields;unsaved:(key:string)=>boolean;uiMode:OptionMode;legacyKeys?:string[];readOnly?:boolean}) {
+  const tr = useT();
+  const [checkOpen, setCheckOpen] = useState(false);
+  const hasObjects = useStore((s) => s.objects.some((o) => !o.project?.placeholder && !!o.geometry));
   const engine = useEngineHealth();
   useEffect(() => {void probeEngine();}, []);
   const mode = String(config.nonplanar_mode ?? '');
@@ -113,7 +121,7 @@ export function SurfaceSettings({config,system,availability,editor,unsaved,uiMod
     return name === undefined ? [choice, row(key, {label: valueLabel, rowKey: `${key}-value`})] : [choice];
   };
   const shells = Math.max(Number(config.top_shell_layers ?? 0) || 0, Math.ceil((Number(config.top_shell_thickness ?? 0) || 0) / (Number(config.layer_height ?? 0.2) || 0.2) - 1e-6));
-  const topLayersAuto = mode === 'nonplanar_top' ? 'Auto (3)' : mode === 'auto' ? 'Auto' : `Auto (${Math.max(1, shells)})`;
+  const topLayersAuto = mode === 'nonplanar_top' ? `${tr('Auto')} (3)` : mode === 'auto' ? tr('Auto') : `${tr('Auto')} (${Math.max(1, shells)})`;
   const special: Record<string, () => ReactNode[]> = {
     [WAVE]: () => [selector(WAVE, 'wave'), ...wave !== 'off' ? WAVE_ROWS.map(sub => row(sub)) : []],
     [GRAIN]: () => [row(GRAIN), ...String(config[GRAIN] ?? 'off') !== 'off' ? GRAIN_ROWS.map(sub => row(sub)) : []],
@@ -128,10 +136,10 @@ export function SurfaceSettings({config,system,availability,editor,unsaved,uiMod
     },
     [STRESS_FILE]: () => [<StressFile key={STRESS_FILE} config={config} onSet={write} disabled={readOnly}/>],
     [PLANE]: () => [<div key={PLANE} className="opt-line">
-      <span className="opt-label"><span className="opt-label-text">Slant plane</span></span>
+      <span className="opt-label"><span className="opt-label-text">{tr('Slant plane')}</span></span>
       <fieldset className="opt-field" disabled={readOnly || (!slantObject && !lone)}>
         <button type="button" className="btn" title={slantObject || lone ? undefined : 'Select a model on the plate to set its slant plane'}
-          onClick={() => { if (!slantObject && lone) setState({selected: {object: lone.id, instance: lone.instances[0].id}}); openSlantPlane(); }}>Define</button>
+          onClick={() => { if (!slantObject && lone) setState({selected: {object: lone.id, instance: lone.instances[0].id}}); openSlantPlane(); }}>{tr('Define')}</button>
       </fieldset>
     </div>],
   };
@@ -140,10 +148,10 @@ export function SurfaceSettings({config,system,availability,editor,unsaved,uiMod
     if (!problem || (target === 'mode' ? mode : wave) !== problem.method) return null;
     const method = availability.methods.find(m => m.target === target && m.id === problem.method);
     const key = target === 'mode' ? 'nonplanar_mode' : WAVE;
-    return <div key={`${key}-why`} className="surface-why" role="alert"><span>{method ? shortReason(method) : 'Not available'}</span>
+    return <div key={`${key}-why`} className="surface-why" role="alert"><span>{tr(method ? shortReason(method) : 'Not available')}</span>
       {problem.recovery === 'repair_printer'
-        ? <button type="button" className="link" onClick={() => openSlideOutEditor('machine', getState().printer)}>Edit printer axes</button>
-        : <button type="button" className="link" onClick={() => openMethodChoice(key)}>Choose another method</button>}
+        ? <button type="button" className="link" onClick={() => openSlideOutEditor('machine', getState().printer)}>{tr('Edit printer axes')}</button>
+        : <button type="button" className="link" onClick={() => openMethodChoice(key)}>{tr('Choose another method')}</button>}
     </div>;
   };
   useSettingsGroups();
@@ -166,17 +174,35 @@ export function SurfaceSettings({config,system,availability,editor,unsaved,uiMod
   const group = (name: string, keys: string[], byDefault: boolean, tag?: string) => {
     if (!keys.length) return null;
     const open = isGroupOpen(groupId(name), byDefault);
+    const displayTitle = name === title ? tModeLabel(mode, title) : tGroupTitle(name);
     return <section className="optgroup" data-collapsed={open ? undefined : ''}>
-      <GroupHead id={groupId(name)} title={name} tag={tag} open={open} modified={markOf(keys.flatMap((key) => [key, ...SUB_ROWS[key] ?? []]), unsaved)}/>
+      <GroupHead id={groupId(name)} title={displayTitle} tag={tag ? t(tag) : undefined} open={open} modified={markOf(keys.flatMap((key) => [key, ...SUB_ROWS[key] ?? []]), unsaved)}/>
       {open && keys.flatMap(render)}
     </section>;
   };
   return <>
   <section className="optgroup surface-settings" data-engine-state={engine.value}>
     {selector('nonplanar_mode', 'mode')}
+    <div className="opt-line">
+      <span className="opt-label"><span className="opt-label-text">{tr('Mode check')}</span></span>
+      <fieldset className="opt-field">
+        <button type="button" className="btn" disabled={!hasObjects} onClick={() => setCheckOpen(true)}>
+          {tr('Check current model')}
+        </button>
+      </fieldset>
+    </div>
     {notice('mode')}
     {notice('wave')}
   </section>
+  {checkOpen && (
+    <ModeCheckDialog
+      config={config}
+      availability={availability}
+      currentMode={mode}
+      onSelectMode={(next) => write('nonplanar_mode', next)}
+      onClose={() => setCheckOpen(false)}
+    />
+  )}
   {group(title, main, true, EXPERIMENTAL.has(mode) ? 'Experimental' : undefined)}
   {group(CLEARANCE_GROUP, clearance, false)}
   {group(TUNING_GROUP, tuning, false)}

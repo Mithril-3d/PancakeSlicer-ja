@@ -15,10 +15,15 @@ import { setState, toast, useStore } from '../state/store';
 import type { OptionMode } from '../options';
 import { canvasPref, setCanvasPref, setThemePref, subscribeTheme, themePref } from '../theme';
 import { setUnits, useUnits } from '../units';
+import { setLocale, useLocale, useT } from '../i18n';
 import { ChoiceRow, NumberField, RowFrame, ToggleRow } from './controls';
 import { chooseEngine, restartApp, saveAccess, saveDesktop, useDesktop } from './desktop';
 import { clearStorage, importBackup, readHealthNow, readLog, readStorage, saveFrom, useServerSettings, type Health, type Storage, type StorageItem } from './server';
 
+export function Language() {
+  const value = useLocale();
+  return <ChoiceRow id="language" label="Language" value={value} options={[['en', 'English'], ['ja', '日本語']]} onChange={setLocale} />;
+}
 export function Theme() {
   const value = useSyncExternalStore(subscribeTheme, themePref);
   return <ChoiceRow id="theme" label="Theme" value={value} options={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} onChange={setThemePref} />;
@@ -86,11 +91,12 @@ const STORAGE_NAMES: Record<StorageItem['id'], string> = {
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Oops! /, '');
 
 export function DiskUse() {
+  const t = useT();
   const [storage, setStorage] = useState<Storage>(), [error, setError] = useState(''), [busy, setBusy] = useState<'' | 'caches' | 'jobs'>('');
   const read = useCallback(() => void readStorage().then((s) => { setStorage(s); setError(''); }, (e) => setError(reason(e))), []);
   useEffect(() => { read(); const timer = window.setInterval(() => { if (!document.hidden) read(); }, 15_000); return () => clearInterval(timer); }, [read]);
   const clear = async (what: 'caches' | 'jobs') => {
-    if (what === 'jobs' && !await confirmDialog('Delete finished slices', 'Projects stay. Open plates need slicing again.', ['Delete', 'Cancel'], true)) return;
+    if (what === 'jobs' && !await confirmDialog(t('Delete finished slices'), 'Projects stay. Open plates need slicing again.', [t('Delete'), t('Cancel')], true)) return;
     setBusy(what);
     try { setStorage(await clearStorage(what)); setError(''); } catch (e) { setError(reason(e)); } finally { setBusy(''); }
   };
@@ -100,14 +106,14 @@ export function DiskUse() {
       <tbody>
         {(Object.keys(STORAGE_NAMES) as StorageItem['id'][]).map((id) => {
           const item = storage?.items.find((i) => i.id === id);
-          return <tr key={id}><th scope="row">{STORAGE_NAMES[id]}</th><td>{item ? sizeText(item.bytes) : '–'}</td><td>{id === 'jobs' && storage ? `${storage.jobs} ${storage.jobs === 1 ? 'slice' : 'slices'}` : ''}</td></tr>;
+          return <tr key={id}><th scope="row">{t(STORAGE_NAMES[id])}</th><td>{item ? sizeText(item.bytes) : '–'}</td><td>{id === 'jobs' && storage ? `${storage.jobs} ${storage.jobs === 1 ? 'slice' : 'slices'}` : ''}</td></tr>;
         })}
-        <tr className="as-total"><th scope="row">Total</th><td>{storage ? sizeText(used) : '–'}</td><td>{storage?.free !== undefined ? `${sizeText(storage.free)} free of ${sizeText(storage.total!)}` : ''}</td></tr>
+        <tr className="as-total"><th scope="row">{t('Total')}</th><td>{storage ? sizeText(used) : '–'}</td><td>{storage?.free !== undefined ? `${sizeText(storage.free)} free of ${sizeText(storage.total!)}` : ''}</td></tr>
       </tbody>
     </table>
     <div className="as-actions">
-      <button type="button" className="btn" disabled={!cached || !!busy} onClick={() => void clear('caches')}>Clear caches</button>
-      <button type="button" className="btn" disabled={!storage?.jobs || !!busy} onClick={() => void clear('jobs')}>Delete finished slices</button>
+      <button type="button" className="btn" disabled={!cached || !!busy} onClick={() => void clear('caches')}>{t('Clear caches')}</button>
+      <button type="button" className="btn" disabled={!storage?.jobs || !!busy} onClick={() => void clear('jobs')}>{t('Delete finished slices')}</button>
       <span className="as-note" data-tone="error" role="alert">{error}</span>
     </div>
   </div>;
@@ -128,8 +134,8 @@ export function Backup() {
   };
   return <RowFrame id="backup" label="Settings and profiles" plain note={error} tone="error">
     <span className="as-buttons">
-      <button type="button" className="btn" disabled={busy} onClick={() => saveFrom('/api/backup')}>Export</button>
-      <button type="button" className="btn" disabled={busy} onClick={() => pickFiles('.zip', (files) => restore(files[0]))}>Import…</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => saveFrom('/api/backup')}>{useT()('Export')}</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => pickFiles('.zip', (files) => restore(files[0]))}>{useT()('Import…')}</button>
     </span>
   </RowFrame>;
 }
@@ -163,7 +169,10 @@ export function CloseToTray() {
   const { settings, errors } = useDesktop();
   return <ToggleRow id="tray" label="Close to the tray" checked={!!settings?.closeToTray} note={errors.closeToTray} tone="error" onChange={(closeToTray) => void saveDesktop({ closeToTray })} />;
 }
-const Restart = () => <button type="button" className="btn as-restart" aria-label="Restart to apply" onClick={restartApp}>Restart</button>;
+const Restart = () => {
+  const t = useT();
+  return <button type="button" className="btn as-restart" aria-label="Restart to apply" onClick={restartApp}>{t('Restart')}</button>;
+};
 export function HardwareAcceleration() {
   const { settings, errors } = useDesktop();
   return <ToggleRow id="gpu" label="Hardware acceleration" checked={!!settings?.hardwareAcceleration} note={errors.hardwareAcceleration} tone="error"
@@ -174,12 +183,13 @@ export function OpenModels() {
   return <ToggleRow id="open-models" label="Open STL, 3MF, OBJ and STEP files" checked={!!settings?.openModels} note={errors.openModels} tone="error" onChange={(openModels) => void saveDesktop({ openModels })} />;
 }
 export function EnginePath() {
+  const t = useT();
   const { settings, errors } = useDesktop(), path = settings?.enginePath ?? '';
   return <RowFrame id="engine" label="Slicing engine" plain note={errors.enginePath} tone="error" side={settings?.restart.includes('enginePath') ? <Restart /> : undefined}>
     <span className="as-path">
       <span className="as-path-name" data-truncated="true" data-full-text={path || undefined}>{path || 'Built in'}</span>
-      <button type="button" className="btn" onClick={() => void chooseEngine()}>Choose…</button>
-      <button type="button" className="btn" disabled={!path} onClick={() => void saveDesktop({ enginePath: '' })}>Use built in</button>
+      <button type="button" className="btn" onClick={() => void chooseEngine()}>{t('Choose…')}</button>
+      <button type="button" className="btn" disabled={!path} onClick={() => void saveDesktop({ enginePath: '' })}>{t('Clear custom engine')}</button>
     </span>
   </RowFrame>;
 }
