@@ -681,4 +681,11 @@ export const JA_MESSAGES: Record<string, string> = {
   'Show one layer (L)': '単一レイヤー表示 (L)',
   'G-code viewer (C)': 'G-code ビューア (C)',
   'Jump to layer': 'レイヤーへ移動',
+  'Access token': 'アクセストークン',
+  'Try Curved tops': '曲面トップを試す',
+  'Tip: Turn this part to use less support': 'ヒント: 向きを変えるとサポート材を減らせます',
+  'Standard suggested': '通常積層がおすすめ',
+  'Print-in-place gaps': '可動パーツの隙間を保つため',
+  'Use Standard': '通常積層に変更',
+  "Couldn't slice {label} with {method}": '{label} を「{method}」でスライスできませんでした',
 };

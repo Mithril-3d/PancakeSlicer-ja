@@ -1,5 +1,5 @@
 import { appUrl } from '../app-url';
-import { useT } from '../i18n';
+import { useLocale, useT } from '../i18n';
 import { openUrlImport } from '../url-import';
 import { NoticeLog } from './NoticeLog';
 import { More } from './kit';
@@ -170,13 +170,14 @@ function ArrangeOptions({ at }: { at: HTMLElement | null }) {
 const cleanError = (msg = '') => msg.replace(/^(error:\s*)?(validate:\s*)?/i, '');
 
 export function AccessNotification() {
+  const t = useT();
   const notice = useSyncExternalStore(subscribeAccess, accessSnapshot);
   const [value, setValue] = useState('');
   const libraryOffline = useMachine(libraryWrites).value === 'offline';
   if (!notice || libraryOffline && [502, 503, 504].includes(notice.status)) return null;
   return (
     <div className={`notification ${notice.status === 429 || notice.status === 503 ? 'warning' : 'failed'}`} role="alert">
-      <button className="notif-close icon-btn" aria-label="Close" onClick={() => accessNotice(null)}><Glyph name="close" size={14} /></button>
+      <button className="notif-close icon-btn" aria-label={t('Close')} onClick={() => accessNotice(null)}><Glyph name="close" size={14} /></button>
       <div className="notif-title">{notice.message}</div>
       {notice.status === 401 && (
         <form className="access-token-form" onSubmit={(event) => {
@@ -184,9 +185,9 @@ export function AccessNotification() {
           setValue('');
           saveAccessToken(value).then(() => window.location.reload(), (error: Error) => accessNotice({ status: 401, message: error.message }));
         }}>
-          <input type="password" aria-label="Access token" autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} />
-          <button type="submit">Save</button>
-          <button type="button" onClick={() => forgetAccessToken().then(() => accessNotice({ status: 401, message: 'Access token forgotten' }), (error: Error) => accessNotice({ status: 401, message: error.message }))}>Forget</button>
+          <input type="password" aria-label={t('Access token')} autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} />
+          <button type="submit">{t('Save')}</button>
+          <button type="button" onClick={() => forgetAccessToken().then(() => accessNotice({ status: 401, message: 'Access token forgotten' }), (error: Error) => accessNotice({ status: 401, message: error.message }))}>{t('Delete')}</button>
           <div className="notif-body">Save your access token, then give that another try.</div>
         </form>
       )}
@@ -196,9 +197,10 @@ export function AccessNotification() {
 }
 
 function TrySmoothest({ f }: { f: CurveFailure }) {
+  const t = useT();
   const share = useSmoothestShare(f.objectId);
   if (share == null) return null;
-  return <button type="button" className="notif-link" onClick={() => trySmoothest(f)}>Try Curved tops (plan: {Math.max(1, Math.round(share * 100))}% curved)</button>;
+  return <button type="button" className="notif-link" onClick={() => trySmoothest(f)}>{t('Try Curved tops')} ({Math.max(1, Math.round(share * 100))}%)</button>;
 }
 
 const showSetting = (key: string) => {
@@ -207,12 +209,13 @@ const showSetting = (key: string) => {
 };
 
 function WarningLines({ warnings, open, onToggle }: { warnings: PlainWarning[]; open: boolean; onToggle(): void }) {
+  const t = useT();
   const lines = [...new Set(warnings.flatMap((w) => (w.text ? [w.text] : [])))];
   const unknown = warnings.filter((w) => w.detail), setting = warnings.find((w) => w.setting)?.setting;
   return <>
     {lines.map((l) => <div key={l} className="notif-body">{l}</div>)}
-    {setting && <div className="notif-body notif-actions"><button type="button" className="notif-link" onClick={() => showSetting(setting)}>Show setting</button></div>}
-    {unknown.length > 0 && <div className="notif-body notif-actions"><button type="button" className="notif-link" aria-expanded={open} onClick={onToggle}>Details</button></div>}
+    {setting && <div className="notif-body notif-actions"><button type="button" className="notif-link" onClick={() => showSetting(setting)}>{t('Show setting')}</button></div>}
+    {unknown.length > 0 && <div className="notif-body notif-actions"><button type="button" className="notif-link" aria-expanded={open} onClick={onToggle}>{t('Details')}</button></div>}
     {open && unknown.map((w) => <div key={`${w.code}|${w.detail}`} className="notif-body notif-detail">{w.detail}</div>)}
   </>;
 }
@@ -220,6 +223,8 @@ function WarningLines({ warnings, open, onToggle }: { warnings: PlainWarning[]; 
 const TRANSIENT_MS = 8000;
 
 export function SliceNotification() {
+  const locale = useLocale();
+  const t = useT();
   const notice = useSyncExternalStore(subscribeAccess, accessSnapshot);
   const plateIndex = useStore((s) => s.plateIndex);
   const job = useStore((s) => s.job);
@@ -249,7 +254,7 @@ export function SliceNotification() {
   }, []);
   const busy = job.state === 'running' || job.state === 'submitting';
   const close = (k: string) => (
-    <button className="notif-close icon-btn" aria-label="Close" onClick={() => setClosed((c) => new Set(c).add(k))}>
+    <button className="notif-close icon-btn" aria-label={t('Close')} onClick={() => setClosed((c) => new Set(c).add(k))}>
       <Glyph name="close" size={14} />
     </button>
   );
@@ -266,7 +271,7 @@ export function SliceNotification() {
   const raw = useStore((s) => s.job.state === 'done' && !s.job.stale ? s.job.warnings : undefined);
   const quiet = useStore((s) => (raw ?? []).flatMap((w, i) => stockSetting(s, w) ? [i] : []).join());
   const names = plateObjects.map((o) => o.name).join('\n');
-  const plain = useMemo(() => plainWarnings((raw ?? []).filter((_, i) => !quiet.split(',').includes(String(i))), names.split('\n')), [raw, names, quiet]);
+  const plain = useMemo(() => plainWarnings((raw ?? []).filter((_, i) => !quiet.split(',').includes(String(i))), names.split('\n')), [raw, names, quiet, locale]);
   const [details, setDetails] = useState<Set<string>>(new Set());
   const toggleDetails = (k: string) => setDetails((d) => { const n = new Set(d); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const perObject = plateObjects.flatMap((o) => {
@@ -289,7 +294,7 @@ export function SliceNotification() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transient.join('|'), held]);
   const inPreview = tab === 'preview';
-  const compareLink = <button type="button" className="notif-link" onClick={() => (setCompareWanted('standard'), setState({ tab: 'preview' }))}>Compare</button>;
+  const compareLink = <button type="button" className="notif-link" onClick={() => (setCompareWanted('standard'), setState({ tab: 'preview' }))}>{t('Compare')}</button>;
   const tier = useTier();
   const [tipsOpen, setTipsOpen] = useState(false);
   const tips = [
@@ -297,18 +302,18 @@ export function SliceNotification() {
       const o = plateObjects.find((x) => String(x.id) === id);
       return o && !expired.has(`orient${id}${p.pose}`) && (
         <div key={`orient${id}`} className="notification done">
-          <button className="notif-close icon-btn" aria-label="Close" onClick={() => dismissOrientPrompt(o.id)}>
+          <button className="notif-close icon-btn" aria-label={t('Close')} onClick={() => dismissOrientPrompt(o.id)}>
             <Glyph name="close" size={14} />
           </button>
           <div className="notif-title">{bareName(o.name)}</div>
-          <div className="notif-body">Tip: Turn this part to use less support<Sep/><button type="button" className="notif-link" onClick={() => void import('../plater/orientPrompt').then((m) => m.confirmOrientPrompt(o.id))}>Apply</button></div>
+          <div className="notif-body">{t('Tip: Turn this part to use less support')}<Sep/><button type="button" className="notif-link" onClick={() => void import('../plater/orientPrompt').then((m) => m.confirmOrientPrompt(o.id))}>{t('Apply')}</button></div>
         </div>
       );
     }),
     exported && !expired.has(exported) && !closed.has(exported) && (
       <div key="exported" className="notification done">
         {close(exported)}
-        <div className="notif-title">Exported successfully</div>
+        <div className="notif-title">{t('Exported successfully')}</div>
         <div className="notif-body">{job.exported}{'\n'}{fileUse(machine)}</div>
       </div>
     ),
@@ -320,7 +325,7 @@ export function SliceNotification() {
     ),
     brief && !expired.has(brief) && (
       <div key="brief" className="notification done">
-        <div className="notif-title">Slicing canceled</div>
+        <div className="notif-title">{t('Slicing canceled')}</div>
       </div>
     ),
     ...perObject.filter((n) => !n.f && !closed.has(n.key) && !expired.has(n.key) && !(inPreview && !n.ws.length && !n.r?.partial)).map(({ bare, key, r, ws }) => (
@@ -346,7 +351,7 @@ export function SliceNotification() {
       </InTopLayer>
       {outside && (
         <div className="notification warning" role="alert">
-          <div className="notif-title">Model extends outside the build volume</div>
+          <div className="notif-title">{t('Model extends outside the build volume')}</div>
           <div className="notif-body">{outside}</div>
           {bedFix && <div className="notif-body notif-actions"><button type="button" className="notif-link" onClick={() => bedFix.run()}>{bedFix.label}</button></div>}
         </div>
@@ -354,19 +359,19 @@ export function SliceNotification() {
       {suggest.length > 0 && !closed.has(`pip${suggestIds}`) && (
         <div className="notification warning">
           {close(`pip${suggestIds}`)}
-          <div className="notif-title">{suggest.length === 1 ? bareName(suggest[0].name) : `${suggest.length} objects`}: Standard suggested</div>
-          <div className="notif-body">Print-in-place gaps<Sep/><button type="button" className="notif-link" onClick={() => applyRecommended(suggest)}>Use Standard</button></div>
+          <div className="notif-title">{suggest.length === 1 ? bareName(suggest[0].name) : `${suggest.length} ${t('Objects')}`}: {t('Standard suggested')}</div>
+          <div className="notif-body">{t('Print-in-place gaps')}<Sep/><button type="button" className="notif-link" onClick={() => applyRecommended(suggest)}>{t('Use Standard')}</button></div>
         </div>
       )}
       {orientConfirm && <Suspense fallback={null}><OrientConfirm /></Suspense>}
       {perObject.flatMap(({ f, key, ws }) => f ? [(
         <div key={`cnc${key}`} className="notification curve-failed" role="alert">
-          <div className="notif-title notif-sentence">Oops! Couldn't slice {f.label} with {f.method}</div>
+          <div className="notif-title notif-sentence">{t('Couldn\'t slice {label} with {method}', { label: f.label, method: f.method })}</div>
           <div className="notif-body">{f.why[0].toUpperCase() + f.why.slice(1)}</div>
           <WarningLines warnings={ws.filter((w) => w.code !== 'conformal_flat_fallback' && w.code !== 'stress_flat')} open={details.has(key)} onToggle={() => toggleDetails(key)} />
           <div className="notif-body notif-actions">
-            <button type="button" className="notif-link" onClick={() => sliceFlatInstead([f])}>Slice flat instead</button>
-            {f.tryDuct && <button type="button" className="notif-link" onClick={() => tryIgnoreDuct()}>Try Ignore cooling duct</button>}
+            <button type="button" className="notif-link" onClick={() => sliceFlatInstead([f])}>{t('Slice flat instead')}</button>
+            {f.tryDuct && <button type="button" className="notif-link" onClick={() => tryIgnoreDuct()}>{t('Try Ignore cooling duct')}</button>}
             {f.mode === 'smooth_morph' && f.kind === 'hits' && <TrySmoothest f={f} />}
           </div>
         </div>
@@ -374,7 +379,7 @@ export function SliceNotification() {
       {loose.length > 0 && !closed.has(`${job.id}:w`) && (
         <div className="notification warning">
           {close(`${job.id}:w`)}
-          <div className="notif-title">Warning</div>
+          <div className="notif-title">{t('Warning')}</div>
           <WarningLines warnings={loose} open={details.has(`${job.id}:w`)} onToggle={() => toggleDetails(`${job.id}:w`)} />
         </div>
       )}
@@ -382,7 +387,7 @@ export function SliceNotification() {
         <div className="notification running">
           <div className="notif-text">
             {slicingText(job, plateIndex)}
-            <button className="notif-cancel icon-btn" aria-label="Cancel slicing" onClick={cancelSlice}>
+            <button className="notif-cancel icon-btn" aria-label={t('Cancel slicing')} onClick={cancelSlice}>
               <Glyph name="close" size={14} />
             </button>
           </div>
