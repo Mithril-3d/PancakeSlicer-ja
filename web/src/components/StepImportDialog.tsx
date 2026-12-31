@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { useLocale } from '../i18n';
 import { preferenceJson, savePreferences } from '../saved-preferences';
 import { Check } from './Check';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
@@ -27,12 +28,17 @@ const inside = (text: string, { min, max }: { min: number; max: number }) => tex
 const start = (saved: unknown, range: typeof LINEAR) => String(inside(String(saved ?? ''), range) ? saved : range.value);
 
 function StepImportDialog({ pending }: { pending: Pending }) {
+  const ja = useLocale() === 'ja';
   const [saved] = useState(() => preferenceJson<Partial<StepImportOptions>>(KEY, {}));
   const [linear, setLinear] = useState(() => start(saved.linear, LINEAR));
   const [angle, setAngle] = useState(() => start(saved.angle, ANGLE));
   const [split, setSplit] = useState(saved.split === true);
   const linearOk = inside(linear, LINEAR), angleOk = inside(angle, ANGLE);
-  const problem = !linearOk ? `Linear deflection: ${LINEAR.min}–${LINEAR.max} mm.` : !angleOk ? `Angular deflection: ${ANGLE.min}–${ANGLE.max} rad.` : null;
+  const problem = !linearOk
+    ? (ja ? `線偏差: ${LINEAR.min}～${LINEAR.max} mm の範囲で入力してください。` : `Linear deflection: ${LINEAR.min}–${LINEAR.max} mm.`)
+    : !angleOk
+      ? (ja ? `角度偏差: ${ANGLE.min}～${ANGLE.max} rad の範囲で入力してください。` : `Angular deflection: ${ANGLE.min}–${ANGLE.max} rad.`)
+      : null;
   const done = (options: StepImportOptions | null) => { show(null); pending.resolve(options); };
   const submit = () => {
     if (problem) return;
@@ -45,16 +51,16 @@ function StepImportDialog({ pending }: { pending: Pending }) {
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <ModalTitle title={pending.title} onClose={() => done(null)} />
         <ModalBody className="modal-fields">
-          <label className="form-row"><span>Linear deflection</span><span className="modal-unit">
+          <label className="form-row"><span>{ja ? '線偏差' : 'Linear deflection'}</span><span className="modal-unit">
             <input className="text num" type="number" min={LINEAR.min} max={LINEAR.max} step="any" value={linear} aria-invalid={!linearOk || undefined} onChange={(e) => setLinear(e.target.value)} /><span>mm</span></span></label>
-          <label className="form-row"><span>Angular deflection</span><span className="modal-unit">
+          <label className="form-row"><span>{ja ? '角度偏差' : 'Angular deflection'}</span><span className="modal-unit">
             <input className="text num" type="number" min={ANGLE.min} max={ANGLE.max} step="any" value={angle} aria-invalid={!angleOk || undefined} onChange={(e) => setAngle(e.target.value)} /><span>rad</span></span></label>
-          <label className="modal-check"><Check checked={split} onCheckedChange={setSplit} />Split compound into parts</label>
+          <label className="modal-check"><Check checked={split} onCheckedChange={setSplit} />{ja ? '複合体をパーツに分割' : 'Split compound into parts'}</label>
           {problem && <p className="modal-error" role="alert">{problem}</p>}
         </ModalBody>
         <ModalFooter>
-          <button type="button" className="btn" onClick={() => done(null)}>Cancel</button>
-          <button type="submit" className="btn-primary" disabled={!!problem}>Import</button>
+          <button type="button" className="btn" onClick={() => done(null)}>{ja ? 'キャンセル' : 'Cancel'}</button>
+          <button type="submit" className="btn-primary" disabled={!!problem}>{ja ? 'インポート' : 'Import'}</button>
         </ModalFooter>
       </form>
     </Modal>

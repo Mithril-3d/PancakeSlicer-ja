@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n';
 import { useRef, useState } from 'react';
 import type { LayerRec } from '../preview/format';
 import { Glyph } from './Glyph';
@@ -19,6 +20,7 @@ export function LayerSlider({ layers, lo, hi, onChange, ticks = [], onPlus, oneL
   onPlus?(anchor: DOMRect): void;
   oneLayer?: boolean;
 }) {
+  const ja = useLocale() === 'ja';
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<'lo' | 'hi'>('hi');
   const n = layers.length;
@@ -64,11 +66,11 @@ export function LayerSlider({ layers, lo, hi, onChange, ticks = [], onPlus, oneL
     role: 'slider',
     tabIndex: 0,
     'aria-orientation': 'vertical' as const,
-    'aria-label': which === 'hi' ? 'Upper layer' : 'Lower layer',
+    'aria-label': which === 'hi' ? (ja ? '上限レイヤー' : 'Upper layer') : (ja ? '下限レイヤー' : 'Lower layer'),
     'aria-valuemin': which === 'hi' ? lo + 1 : 1,
     'aria-valuemax': which === 'hi' ? n : hi + 1,
     'aria-valuenow': (which === 'hi' ? hi : lo) + 1,
-    'aria-valuetext': `Layer ${(which === 'hi' ? hi : lo) + 1}, ${layers[which === 'hi' ? hi : lo]?.z.toFixed(2)} mm`,
+    'aria-valuetext': ja ? `レイヤー ${(which === 'hi' ? hi : lo) + 1}、${layers[which === 'hi' ? hi : lo]?.z.toFixed(2)} mm` : `Layer ${(which === 'hi' ? hi : lo) + 1}, ${layers[which === 'hi' ? hi : lo]?.z.toFixed(2)} mm`,
     onKeyDown: keys(which),
   });
   const label = (i: number) => (
@@ -89,7 +91,7 @@ export function LayerSlider({ layers, lo, hi, onChange, ticks = [], onPlus, oneL
           <button
             type="button"
             className="ls-plus icon-btn"
-            aria-label={ticks.some((t) => t.layer === hi && !t.sliced) ? `Edit the pause or G-code before layer ${hi + 1}` : `Add a pause, colour change or G-code before layer ${hi + 1}`}
+            aria-label={ticks.some((t) => t.layer === hi && !t.sliced) ? (ja ? `レイヤー ${hi + 1} の前の一時停止またはG-codeを編集` : `Edit the pause or G-code before layer ${hi + 1}`) : (ja ? `レイヤー ${hi + 1} の前に一時停止、色変更、またはG-codeを追加` : `Add a pause, colour change or G-code before layer ${hi + 1}`)}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => onPlus((e.currentTarget as HTMLElement).getBoundingClientRect())}
           >

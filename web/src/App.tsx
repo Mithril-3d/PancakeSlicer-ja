@@ -1,3 +1,4 @@
+import { getLocale, useLocale } from './i18n';
 import { openUrlImport } from './url-import';
 import { UrlImportHost } from './components/UrlImport';
 import { Modal, ModalTitle, modalOpen } from './components/Modal';
@@ -100,7 +101,8 @@ function nudge(key: string, fine: boolean) {
   if (!d && !turn) return false;
   const picked = (o: PlateObject, i: Instance) => !o.project?.placeholder && isSelected(s.selected, o.id, i.id);
   if (!s.objects.some((o) => o.instances.some((i) => picked(o, i)))) return false;
-  const name = d ? 'Move Object' : 'Rotate Object';
+  const ja = getLocale() === 'ja';
+  const name = d ? (ja ? 'オブジェクトを移動' : 'Move Object') : (ja ? 'オブジェクトを回転' : 'Rotate Object');
   undoable(name, () => updateInstances(name, picked, (i) => d ? { x: i.x + d[0], y: i.y + d[1] } : { rotZ: i.rotZ + turn }), d ? 'nudge-move' : 'nudge-rotate');
   return true;
 }
@@ -139,6 +141,7 @@ const switchView = () => {
 };
 
 export default function App() {
+  const ja = useLocale() === 'ja';
   const setupOpen = useSetup((s) => s.value !== 'closed');
   const projects = useStore((s) => s.tab === 'projects');
   const palette = useSyncExternalStore(subscribePalette, paletteQuery);
@@ -309,7 +312,7 @@ export default function App() {
         return rows.find((r) => r.classList.contains('selected')) ?? rows[rows.length - 1];
       });
       else if (s.job.state === 'done' && was.job.state !== 'done') focusSoon(() =>
-        [...document.querySelectorAll<HTMLButtonElement>('.tabbar-actions button:not(:disabled)')].find((b) => /^Export/.test(b.textContent ?? '')));
+        [...document.querySelectorAll<HTMLButtonElement>('.tabbar-actions button:not(:disabled)')].find((b) => /^(Export|エクスポート)/.test(b.textContent ?? '')));
     });
     return () => { off(); };
   }, []);
@@ -386,7 +389,7 @@ export default function App() {
       {!projects && <Suspense fallback={null}><ProjectBanner /></Suspense>}
       {setupOpen && <Suspense fallback={null}><Setup /></Suspense>}
       {projects && <PageScope page="projects"><Suspense fallback={null}><ProjectsView /></Suspense></PageScope>}
-      {(deviceOpened || tab === 'device') && <PageScope page="device"><Suspense fallback={tab === 'device' ? <div role="status">Loading devices…</div> : null}><DeviceView hidden={tab !== 'device'} /></Suspense></PageScope>}
+      {(deviceOpened || tab === 'device') && <PageScope page="device"><Suspense fallback={tab === 'device' ? <div role="status">{ja ? 'デバイスを読み込み中…' : 'Loading devices…'}</div> : null}><DeviceView hidden={tab !== 'device'} /></Suspense></PageScope>}
       {libraryOpened && <PageScope page="library"><Suspense fallback={null}><LibraryPage hidden={tab !== 'library' || projects} /></Suspense></PageScope>}
       {(settingsOpened || tab === 'settings') && <PageScope page="settings"><Suspense fallback={null}><SettingsPage hidden={tab !== 'settings'} /></Suspense></PageScope>}
       <div style={{ display: projects || tab === 'device' || tab === 'library' || tab === 'settings' ? 'none' : undefined }} className={`main ${sidebarHidden ? 'sidebar-hidden' : ''}`}>
@@ -395,7 +398,7 @@ export default function App() {
         <div className="canvas-area" data-viewport={tab}>
           <PageScope page="prepare">{!empty && <div style={{ display: tab === 'prepare' ? 'contents' : 'none' }}><Suspense fallback={null}><ObjectsPanel/></Suspense></div>}
           {sidebarHidden && (
-            <button type="button" className="btn sidebar-reveal" aria-expanded={false} onClick={() => toggleSidebar(false)}>Settings</button>
+            <button type="button" className="btn sidebar-reveal" aria-expanded={false} onClick={() => toggleSidebar(false)}>{ja ? '設定' : 'Settings'}</button>
           )}
           <div style={{ display: tab === 'prepare' ? 'contents' : 'none' }}>
             {platerLoaded && <Suspense fallback={null}><Plater3D /></Suspense>}
@@ -417,7 +420,7 @@ export default function App() {
           </div></PageScope>
           {previewOpened.current && (<PageScope page="preview">
             <div style={{ display: tab === 'preview' ? 'contents' : 'none' }}>
-              {graphicsCapability().webgl2 ? <Suspense fallback={<div role="status">Loading preview…</div>}>
+              {graphicsCapability().webgl2 ? <Suspense fallback={<div role="status">{ja ? 'プレビューを読み込み中…' : 'Loading preview…'}</div>}>
                 <Viewer />
               </Suspense> : <NoGraphics />}
             </div>
@@ -429,7 +432,7 @@ export default function App() {
           {loading ? <LoadingState text={loading} /> : <Suspense fallback={null}><PreviewLoading /></Suspense>}
         </div>
       </div>
-      <Suspense fallback={<div role="status">Loading dialog…</div>}>
+      <Suspense fallback={<div role="status">{ja ? 'ダイアログを読み込み中…' : 'Loading dialog…'}</div>}>
         {dialog && <PresetDialog />}
         {flushDialog && <FlushDialog />}
         {presetUx && <PresetUx />}
@@ -437,7 +440,7 @@ export default function App() {
         {calibDialog === 'nonplanar' ? <NonplanarCalibDialog /> : isCalibrationSave(calibDialog) ? <CalibSaveDialog which={calibDialog} /> : calibDialog && <CalibDialog which={calibDialog} />}
         {contextMenu && <ContextMenu />}
         <UrlImportHost />
-        {sessionDialog && <Modal size="window" label="Projects" onClose={() => setState({ sessionDialog: null })}><ModalTitle title="Projects" onClose={() => setState({ sessionDialog: null })} /><ProjectsView /></Modal>}
+        {sessionDialog && <Modal size="window" label={ja ? 'プロジェクト' : 'Projects'} onClose={() => setState({ sessionDialog: null })}><ModalTitle title={ja ? 'プロジェクト' : 'Projects'} onClose={() => setState({ sessionDialog: null })} /><ProjectsView /></Modal>}
         {palette !== null && <Palette />}
       </Suspense>
       <Suspense fallback={null}><ControlHints /></Suspense>

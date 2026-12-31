@@ -9,11 +9,13 @@ import { useMachine } from '../flow/fsm';
 import { slotColourFor } from '../flow/slot-colour';
 import { slotAt, slotFilaments } from './slots';
 import { InLayer } from '../components/PageLayer';
+import { useLocale } from '../i18n';
 
 const PALETTE = FILAMENT_PALETTE.map((c) => c.hex);
 const normal = (v: string) => /^#?[\da-f]{6}$/i.test(v) ? `#${v.replace('#', '').toUpperCase()}` : null;
 
 export function FilamentColourMenu({ slot, printer }: { slot: number; printer?: string }) {
+  const ja = useLocale() === 'ja';
   const errorId = useId();
   const key = useStore((s) => printer ?? s.printer);
   useStore((s) => s.records); useStore((s) => slotFilaments(s));
@@ -29,21 +31,21 @@ export function FilamentColourMenu({ slot, printer }: { slot: number; printer?: 
   const picked = normal(draft), same = picked === normal(colour) && !empty;
   const toPrinter = !!reported && !!tray?.startsWith('ams') && s.printerConnections.connections.some((c) => c.printer === key && c.kind === 'bambu-lan');
   const apply = () => m.send({ type: 'APPLY', colour: picked! });
-  const name = empty ? 'empty' : colourName(colour);
+  const name = empty ? (ja ? '空' : 'empty') : colourName(colour);
   return <Popover.Root open={open} onOpenChange={(next) => { if (busy) return; setOpen(next); if (next) { setDraft(empty ? PALETTE[0] : colour); if (m.get().value === 'failed') m.send({ type: 'DISMISS' }); } }}>
     <Popover.Trigger asChild>{empty
-      ? <button type="button" className="color-trigger is-empty" aria-label={`Slot ${slot + 1} colour: empty`}>{slot + 1}</button>
-      : <button type="button" className="color-trigger" style={{ backgroundColor: colour }} data-ink={inkOn(colour)} aria-label={`Slot ${slot + 1} colour: ${name}${fromPrinter ? ', from the printer' : ''}`}>{slot + 1}</button>}
+      ? <button type="button" className="color-trigger is-empty" aria-label={ja ? `スロット ${slot + 1} の色: 空` : `Slot ${slot + 1} colour: empty`}>{slot + 1}</button>
+      : <button type="button" className="color-trigger" style={{ backgroundColor: colour }} data-ink={inkOn(colour)} aria-label={ja ? `スロット ${slot + 1} の色: ${name}${fromPrinter ? '（プリンターから取得）' : ''}` : `Slot ${slot + 1} colour: ${name}${fromPrinter ? ', from the printer' : ''}`}>{slot + 1}</button>}
     </Popover.Trigger>
-    <InLayer portal={Popover.Portal}><Popover.Content className="orca-menu color-popover" aria-label={`Slot ${slot + 1} colour`} side="bottom" align="start" sideOffset={4} collisionPadding={12} onKeyDown={(e) => e.stopPropagation()}>
-      <div className="color-heading"><span>{picked ? colourName(picked) : 'Colour'}</span><span className="color-preview" style={{ backgroundColor: picked ?? colour }}/></div>
-      <div className="color-palette" role="group" aria-label="Palette">{PALETTE.map((c) => <button key={c} type="button" className="color-swatch" style={{ backgroundColor: c }} aria-label={colourName(c)} aria-pressed={picked === c} disabled={busy} onClick={() => setDraft(c)}/>)}</div>
-      <label className="color-hex"><span>HEX</span><input className="text" aria-label="HEX colour" aria-invalid={!picked} aria-describedby={!picked ? errorId : undefined} value={draft} spellCheck={false} maxLength={7} disabled={busy}
+    <InLayer portal={Popover.Portal}><Popover.Content className="orca-menu color-popover" aria-label={ja ? `スロット ${slot + 1} の色` : `Slot ${slot + 1} colour`} side="bottom" align="start" sideOffset={4} collisionPadding={12} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="color-heading"><span>{picked ? colourName(picked) : (ja ? '色' : 'Colour')}</span><span className="color-preview" style={{ backgroundColor: picked ?? colour }}/></div>
+      <div className="color-palette" role="group" aria-label={ja ? 'パレット' : 'Palette'}>{PALETTE.map((c) => <button key={c} type="button" className="color-swatch" style={{ backgroundColor: c }} aria-label={colourName(c)} aria-pressed={picked === c} disabled={busy} onClick={() => setDraft(c)}/>)}</div>
+      <label className="color-hex"><span>HEX</span><input className="text" aria-label={ja ? 'HEXカラー' : 'HEX colour'} aria-invalid={!picked} aria-describedby={!picked ? errorId : undefined} value={draft} spellCheck={false} maxLength={7} disabled={busy}
         onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && picked && !same && !busy) apply(); }}/></label>
-      {!picked && <div className="control-error" id={errorId} role="status">Enter a 6-digit HEX color (e.g. #FF6B00).</div>}
-      {toPrinter && <p className="color-note">Also updates this AMS tray on your printer.</p>}
+      {!picked && <div className="control-error" id={errorId} role="status">{ja ? '6桁のHEXカラーを入力してください（例: #FF6B00）。' : 'Enter a 6-digit HEX color (e.g. #FF6B00).'}</div>}
+      {toPrinter && <p className="color-note">{ja ? 'プリンター側のこのAMSトレイにも反映されます。' : 'Also updates this AMS tray on your printer.'}</p>}
       {error && <p className="control-error" role="alert">{error}</p>}
-      <div className="color-actions"><button type="button" className="btn primary" disabled={!picked || same || busy} aria-busy={busy || undefined} onClick={apply}>{busy ? (toPrinter ? 'Saving to the printer…' : 'Saving…') : 'Apply'}</button></div>
+      <div className="color-actions"><button type="button" className="btn primary" disabled={!picked || same || busy} aria-busy={busy || undefined} onClick={apply}>{busy ? (toPrinter ? (ja ? 'プリンターに保存中…' : 'Saving to the printer…') : (ja ? '保存中…' : 'Saving…')) : (ja ? '適用' : 'Apply')}</button></div>
     </Popover.Content></InLayer>
   </Popover.Root>;
 }

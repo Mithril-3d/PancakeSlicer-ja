@@ -47,12 +47,13 @@ import { DEMO } from './demo/config';
 import { recordWarnings } from './engine-warnings';
 import { pickFiles } from './file-picker';
 import { calibrationRun, rememberCalibration } from './calibration-result';
+import { getLocale } from './i18n';
 
 export async function init() {
   app.send({ type: 'BOOT' });
   try { indexedDB.deleteDatabase('pancake.library'); } catch {}
   const api = await connectService();
-  setState({ api }); startupBusy.relabel('Loading presets');
+  setState({ api }); startupBusy.relabel(getLocale() === 'ja' ? 'プリセットを読み込み中' : 'Loading presets');
   if (!api.mock) {
     void import('./plater/orientPrompt').then((m) => m.startOrientPrompt());
     void import('./plater/wipeTower').then((m) => m.startWipeTower());
@@ -84,7 +85,8 @@ function switchingChanges(s: State, type: PresetType, slot = 0): Config {
 }
 
 export function switchPreset(type: PresetType, slot: number, name: string, edits: 'discard' | 'transfer' = 'transfer') {
-  const result=undoable(type === 'machine' ? 'Change printer' : type === 'process' ? 'Change process preset' : 'Change filament preset',
+  const ja = getLocale() === 'ja';
+  const result=undoable(type === 'machine' ? (ja ? 'プリンターを変更' : 'Change printer') : type === 'process' ? (ja ? 'プロセスプリセットを変更' : 'Change process preset') : (ja ? 'フィラメントプリセットを変更' : 'Change filament preset'),
     () => applyPresetSwitch(type, slot, name, edits));
   return result;
 }
@@ -145,7 +147,7 @@ const bedBlocked = () => parsePoints(printerPreset(getState())?.config.bed_exclu
 export async function printerBed(): Promise<THREE.Vector2[]> {
   const answer = await (await import('./flow/resolved')).selectionAnswer();
   const area = parsePoints(answer.printer.values.printable_area);
-  if (area.length < 3) throw new Error(`Hmm, ${printerPreset(getState())?.name ?? 'The printer'} doesn't have a bed shape (printable_area).`);
+  if (area.length < 3) throw new Error(getLocale() === 'ja' ? `${printerPreset(getState())?.name ?? 'プリンター'} にベッド形状（printable_area）が設定されていません。` : `Hmm, ${printerPreset(getState())?.name ?? 'The printer'} doesn't have a bed shape (printable_area).`);
   return area;
 }
 
@@ -176,7 +178,8 @@ export async function importFiles(files: FileList | File[], opts: { sourceUrl?: 
   const steps = list.filter((f) => step.test(f.name)), api = getState().api;
   let options: StepImportOptions | null = opts.link?.step ?? null;
   if (!opts.link && steps.length && api && !api.mock && !DEMO) {
-    options = opts.direct ? savedStepOptions() : await stepImportDialog(steps.length === 1 ? `Import ${steps[0].name}` : `Import ${steps.length} STEP files`);
+    const ja = getLocale() === 'ja';
+    options = opts.direct ? savedStepOptions() : await stepImportDialog(steps.length === 1 ? (ja ? `${steps[0].name} をインポート` : `Import ${steps[0].name}`) : (ja ? `${steps.length} 件のSTEPファイルをインポート` : `Import ${steps.length} STEP files`));
     if (generation !== documentGeneration() || !canImport()) return imported;
     if (!options) list = list.filter((f) => !step.test(f.name));
   }
@@ -188,7 +191,7 @@ export async function importFiles(files: FileList | File[], opts: { sourceUrl?: 
     let busy: BusyToken | undefined;
     try {
       const { geometry, source, volumes, z }: LoadedStep = step.test(f.name) ? await loadStep(f, options, task.signal)
-        : { geometry: await loadMesh(f, (pct) => { if (task.current()) { task.progress(pct, 'meshing'); const label = `Loading ${f.name} ${Math.round(pct)}%`; if (busy) busy.relabel(label); else busy = beginBusy(label, task.signal); } }, true), source: f };
+        : { geometry: await loadMesh(f, (pct) => { if (task.current()) { task.progress(pct, 'meshing'); const label = getLocale() === 'ja' ? `${f.name} を読み込み中 ${Math.round(pct)}%` : `Loading ${f.name} ${Math.round(pct)}%`; if (busy) busy.relabel(label); else busy = beginBusy(label, task.signal); } }, true), source: f };
       if (!task.current()) { geometry.dispose(); volumes?.forEach((v) => v.geometry.dispose()); break; }
       if (source !== f) reimport.followAs(f, source, options);
       added.push({
@@ -223,7 +226,7 @@ export async function importFiles(files: FileList | File[], opts: { sourceUrl?: 
   });
   const simplified = added.flatMap((o) => o.simplification ? [o.simplification] : []);
   if (simplified.length) void import('./simplify/ui').then((m) => m.noteSimplified(simplified));
-  const place = (list: PlateObject[]) => list.length && undoable(list.length > 1 ? 'Add objects' : 'Add object', () => setState((s) => {
+  const place = (list: PlateObject[]) => list.length && undoable(getLocale() === 'ja' ? 'オブジェクトを追加' : (list.length > 1 ? 'Add objects' : 'Add object'), () => setState((s) => {
     const bed = bedBounds(area);
     const objects = !project && !s.objects.length ? arrange(list, area, packing(s, list)) : list.reduce((all, o) => {
       const done = { ...o, instances: [] as PlateObject['instances'] };
@@ -247,13 +250,14 @@ export async function importFiles(files: FileList | File[], opts: { sourceUrl?: 
   }));
   const news = [...versions.keys()], copies = fresh.filter((o) => o.instances.length > 1);
   const dated = [...getState().objects, ...getState().projectPlates.flatMap((p) => p.objects)].filter((o) => [...versions.values()].some((old) => old.has(o.source)));
-  if (news.length) undoable('Update from file', () => { setState((s) => reimport.putVersions(s, versions, area)); place(fresh); });
+  const ja = getLocale() === 'ja';
+  if (news.length) undoable(ja ? 'ファイルから更新' : 'Update from file', () => { setState((s) => reimport.putVersions(s, versions, area)); place(fresh); });
   else place(fresh);
   const back = captureUndo();
-  if (news.length) toast('object_updated', { name: news.length > 1 ? `${news.length} parts` : dated[0].name },
-    { action: opts.link ? { label: 'Undo', run: back } : { label: 'Keep both', run: () => { if (back()) place([...news, ...fresh]); } } });
+  if (news.length) toast('object_updated', { name: news.length > 1 ? (ja ? `${news.length} 個のパーツ` : `${news.length} parts`) : dated[0].name },
+    { action: opts.link ? { label: ja ? '元に戻す' : 'Undo', run: back } : { label: ja ? '両方残す' : 'Keep both', run: () => { if (back()) place([...news, ...fresh]); } } });
   else if (copies.length) toast('copies_from_name', { n: copies.reduce((n, o) => n + o.instances.length, 0), value: copies.length > 1 ? 's' : '' },
-    { action: { label: copies.length > 1 ? 'One of each' : 'Only one', run: () => { if (back()) place(fresh.map((o) => ({ ...o, instances: [o.instances[0]] }))); } } });
+    { action: { label: copies.length > 1 ? (ja ? '各1個のみ' : 'One of each') : (ja ? '1個のみ' : 'Only one'), run: () => { if (back()) place(fresh.map((o) => ({ ...o, instances: [o.instances[0]] }))); } } });
   task.done();
   return imported + added.length;
 }
@@ -262,20 +266,22 @@ type LoadedStep = { geometry: THREE.BufferGeometry; source: File; volumes?: Volu
 
 async function loadStep(f: File, options: StepImportOptions | null, signal?: AbortSignal): Promise<LoadedStep> {
   const s = getState();
-  if (!s.api || s.api.mock) throw new Error(`Oops! Importing STEP files (${f.name}) requires a connection to the slicing service.`);
-  return withBusy(`Loading ${f.name}`, () => meshStep(s, f, options, signal), signal);
+  const ja = getLocale() === 'ja';
+  if (!s.api || s.api.mock) throw new Error(ja ? `STEPファイル（${f.name}）のインポートにはスライシングサービスへの接続が必要です。` : `Oops! Importing STEP files (${f.name}) requires a connection to the slicing service.`);
+  return withBusy(ja ? `${f.name} を読み込み中` : `Loading ${f.name}`, () => meshStep(s, f, options, signal), signal);
 }
 async function meshStep(s: ReturnType<typeof getState>, f: File, options: StepImportOptions | null, signal?: AbortSignal): Promise<LoadedStep> {
-  if (!s.api) throw new Error(`Oops! Importing STEP files (${f.name}) requires a connection to the slicing service.`);
+  const ja = getLocale() === 'ja';
+  if (!s.api) throw new Error(ja ? `STEPファイル（${f.name}）のインポートにはスライシングサービスへの接続が必要です。` : `Oops! Importing STEP files (${f.name}) requires a connection to the slicing service.`);
   const { library } = jobFields(s, true);
   const id = await s.api.submit({ library: { ...library, filaments: [], slots: [] }, project: {}, events: [], output: '3mf', files: [{ name: f.name, blob: f }],
     ...(options ? { step_linear_deflection: options.linear, step_angle_deflection: options.angle, step_split_compound: options.split } : {}) }, signal);
   let converted: Blob;
   try {
-    if (signal?.aborted) throw new DOMException('Import canceled', 'AbortError');
+    if (signal?.aborted) throw new DOMException(ja ? 'インポートがキャンセルされました' : 'Import canceled', 'AbortError');
     await new Promise<void>((resolve, reject) => {
       let unsubscribe = () => {};
-      const abort = () => { unsubscribe(); reject(new DOMException('Import canceled', 'AbortError')); };
+      const abort = () => { unsubscribe(); reject(new DOMException(ja ? 'インポートがキャンセルされました' : 'Import canceled', 'AbortError')); };
       signal?.addEventListener('abort', abort, { once: true });
       unsubscribe = s.api!.events(id, {
         progress() {},
@@ -300,7 +306,7 @@ async function meshStep(s: ReturnType<typeof getState>, f: File, options: StepIm
     },
     missing() {},
   }, true);
-  if (!object) throw new Error(`Oops! We couldn't find any 3D geometry inside ${f.name}.`);
+  if (!object) throw new Error(ja ? `${f.name} 内に3Dジオメトリが見つかりませんでした。` : `Oops! We couldn't find any 3D geometry inside ${f.name}.`);
   const { geometry, volumes, instances: [at] } = object;
   return { geometry, volumes, z: at.z! - instanceBox(object, at).min.z, source: new File([await bakeStl(object)], `${stem}.stl`) };
 }
@@ -335,7 +341,8 @@ let creatingProject:Promise<boolean>|null=null;
 export function newProject(preserveProfiles = false):Promise<boolean> {
   if(creatingProject)return creatingProject;
   creatingProject=(async()=>{
-    const offerUndo=await replacePlate('New Project','Start a new project? Anything currently on the plate will be cleared.');
+    const ja = getLocale() === 'ja';
+    const offerUndo=await replacePlate(ja ? '新規プロジェクト' : 'New Project',ja ? '新しいプロジェクトを開始しますか？現在プレート上にあるものはすべて消去されます。' : 'Start a new project? Anything currently on the plate will be cleared.',true);
     if(!offerUndo)return false;
     if (!preserveProfiles) await (await import('./profiles/transactions')).refreshLibrary(true);
     leaveDocument(); clearPlate(preserveProfiles); newDocument(true); offerUndo();
@@ -344,14 +351,14 @@ export function newProject(preserveProfiles = false):Promise<boolean> {
   return creatingProject;
 }
 
-async function replacePlate(title: string, question: string): Promise<(() => void) | null> {
+async function replacePlate(title: string, question: string, isNewProject = false): Promise<(() => void) | null> {
   const s = getState();
   const projects = await import('./flow/project');
   if (projects.storing()) { try { await projects.flushProject(); } catch { return null; } }
   if (!s.objects.length && !s.projectPlates.some((p) => p.objects.length)) return () => {};
   if (!projects.storing()) return (await confirmDialog(title, question)) ? () => {} : null;
-  if (title === 'New Project') return () => {};
-  return () => toast('opened', undefined, { action: { label: 'Undo', run: () => { const id = projects.previousProject(); if (id) void projects.openProject(id); } } });
+  if (isNewProject || title === 'New Project') return () => {};
+  return () => toast('opened', undefined, { action: { label: getLocale() === 'ja' ? '元に戻す' : 'Undo', run: () => { const id = projects.previousProject(); if (id) void projects.openProject(id); } } });
 }
 
 export function openProjectDialog() {
@@ -371,7 +378,7 @@ export function arrangeAll(allPlates = true) {
   if (!s.project && s.api && !s.api.mock) return locked ? toast('plate_locked') : void import('./plater/operations').then((m) => m.arrangeNative());
   const area = bedArea(), { distance, rotation } = arrangeSettings();
   const place = (objects: PlateObject[]) => arrange(objects, area, { ...packing(s), spacing: distance || undefined, rotate: rotation });
-  undoable('Arrange', () => setState((st) => ({
+  undoable(getLocale() === 'ja' ? '配置' : 'Arrange', () => setState((st) => ({
     ...(locked ? {} : { objects: place(st.objects) }),
     ...(allPlates && !st.project ? { projectPlates: st.projectPlates.map((p) => (p.index === st.plateIndex || p.locked || !p.objects.length ? p : { ...p, objects: place(p.objects) })) } : {}),
   })));
@@ -384,7 +391,7 @@ export function addInstance() {
   const src = o.instances.find((i) => i.id === s.selected!.instance) ?? o.instances[0];
   const spot = nextFreeSpot(s.objects, { ...o, instances: [src] }, bedArea());
   const inst = { id: newId(), x: spot?.x ?? src.x, y: spot?.y ?? src.y, rotZ: src.rotZ, z: src.z, printable: src.printable };
-  undoable('Increase Instances', () => setState((st) => {
+  undoable(getLocale() === 'ja' ? 'インスタンスを増やす' : 'Increase Instances', () => setState((st) => {
     const objects = st.objects.map((ob) => (ob.id === o.id ? { ...ob, instances: [...ob.instances, inst] } : ob));
     return { objects: spot ? objects : arrange(objects, bedArea(), packing(st)), selected: { object: o.id, instance: inst.id } };
   }));
@@ -395,7 +402,7 @@ export function removeInstance() {
   const o = s.objects.find((ob) => ob.id === s.selected?.object);
   if (!o || o.instances.length < 2) return;
   const keep = o.instances.slice(0, -1);
-  undoable('Decrease Instances', () => setState((st) => ({
+  undoable(getLocale() === 'ja' ? 'インスタンスを減らす' : 'Decrease Instances', () => setState((st) => ({
     objects: st.objects.map((ob) => (ob.id === o.id ? { ...ob, instances: keep } : ob)),
     selected: { object: o.id, instance: keep[keep.length - 1].id },
   })));
@@ -405,9 +412,10 @@ export async function setInstanceCount() {
   const s = getState();
   const o = s.objects.find((ob) => ob.id === s.selected?.object);
   if (!o || o.project && (o.project.placeholder)) return;
-  const num = await numberDialog('Copies of the selected object', 'Number of copies:', o.instances.length, 0, 1000);
+  const ja = getLocale() === 'ja';
+  const num = await numberDialog(ja ? '選択オブジェクトのコピー数' : 'Copies of the selected object', ja ? 'コピー数:' : 'Number of copies:', o.instances.length, 0, 1000);
   if (num === null || num === o.instances.length) return;
-  undoable(`Set number of copies to ${num}`, () => setState((st) => {
+  undoable(ja ? `コピー数を ${num} に設定` : `Set number of copies to ${num}`, () => setState((st) => {
     const cur = st.objects.find((ob) => ob.id === o.id);
     if (!cur) return {};
     if (num === 0) return { objects: st.objects.filter((ob) => ob.id !== o.id), selected: null };
@@ -429,26 +437,27 @@ export function fillBed() {
   const filled = fillWith(s.objects, o, bedArea(), () => ({ id: newId(), x: src.x, y: src.y, rotZ: src.rotZ, z: src.z, printable: src.printable }), packing(s));
   if (!filled) return toast('plate_full_theres_no');
   if (!filled.added) return toast('plate_full_couldnt_fit');
-  undoable('Arrange', () => setState({ objects: filled.objects, selected: { object: o.id, instance: o.instances[0].id, allInstances: true } }));
+  undoable(getLocale() === 'ja' ? '配置' : 'Arrange', () => setState({ objects: filled.objects, selected: { object: o.id, instance: o.instances[0].id, allInstances: true } }));
 }
 
 export { outputKind } from './slice-input';
 export { confirmDialog, numberDialog, promptDialog };
 
-const PROFILES_MOVED = 'Your selected profiles were changed in another tab or device. Slice again to use the latest version.';
+const profilesMoved = () => getLocale() === 'ja' ? '選択中のプロファイルが別のタブまたはデバイスで変更されました。最新バージョンを使用するには再度スライスしてください。' : 'Your selected profiles were changed in another tab or device. Slice again to use the latest version.';
 export async function jobRequest(s = getState(), saving = false): Promise<JobRequest> {
   if (!saving) {
-    if(s.profileLibraryLoad.state!=='ready')throw new Error(s.profileLibraryLoad.state==='failed'?s.profileLibraryLoad.error:'Hang tight—finishing profile setup before slicing.');
+    const ja = getLocale() === 'ja';
+    if(s.profileLibraryLoad.state!=='ready')throw new Error(s.profileLibraryLoad.state==='failed'?s.profileLibraryLoad.error:(ja ? 'スライス前にプロファイルの準備を完了しています。しばらくお待ちください。' : 'Hang tight—finishing profile setup before slicing.'));
     const {flushLibraryWrites}=await import('./profiles/library-writes');await flushLibraryWrites();
     const profiles = validateProfileSubmission(s);
     const [{methodAvailability},{methodSelectionProblem}]=await Promise.all([import('./profiles/method-context'),import('./profiles/capabilities')]);
     const availability=methodAvailability(s), global=effectiveConfig(s,'process');
     const effective=[global,...s.objects.flatMap(o=>[ {...global,...o.settings},...(o.volumes ?? []).map(v=>({...global,...o.settings,...v.settings})),...(o.ranges ?? []).flatMap(r=>(o.volumes?.filter(v=>v.type === 'part') ?? [undefined]).map(v=>({...global,...o.settings,...v?.settings,...r.settings})))])];
-    for(const config of effective) {const problem=methodSelectionProblem(availability,config);if(problem) throw new Error(`That slicing method isn't available right now: ${problem.reason}`);}
+    for(const config of effective) {const problem=methodSelectionProblem(availability,config);if(problem) throw new Error(ja ? `このスライス方式は現在利用できません: ${problem.reason}` : `That slicing method isn't available right now: ${problem.reason}`);}
     const [{readLibrary},{getRecord}]=await Promise.all([import('./persist/profile-library'),import('./profiles/records')]), remote=await readLibrary();
     for (const { key, revision } of profiles) {
       const persisted = getRecord(remote, key);
-      if (!persisted || revision !== persisted.revision) throw Object.assign(new Error(PROFILES_MOVED), { code: 'profiles_moved' });
+      if (!persisted || revision !== persisted.revision) throw Object.assign(new Error(profilesMoved()), { code: 'profiles_moved' });
     }
     const configs = [effectiveConfig(s, 'process'), ...s.objects.flatMap((o) =>
       [o.settings, ...o.volumes?.map((v) => v.settings) ?? [], ...o.ranges?.map((r) => r.settings) ?? []])];
@@ -496,11 +505,12 @@ export function outsideVolumeWarning(s = getState()): string | null {
   if (!objects.length) return null;
   const area = parsePoints(machine.config.printable_area), height = Number(machine.config.printable_height ?? 1e6);
   const outside = outsideBed(objects, area, height), bed = bedBounds(area);
+  const ja = getLocale() === 'ja';
   const lines = objects.flatMap((o) => o.instances.filter((i) => outside.has(i.id)).slice(0, 1).map((i) => {
     const b = instanceBox(o, i), name = plainName(o.name);
-    if (b.max.z > height + 1e-3) return `${name} is ${b.max.z.toFixed(1)} mm tall; the printer prints up to ${height} mm.`;
+    if (b.max.z > height + 1e-3) return ja ? `${name} の高さは ${b.max.z.toFixed(1)} mm です（プリンターの最大造形高さは ${height} mm）。` : `${name} is ${b.max.z.toFixed(1)} mm tall; the printer prints up to ${height} mm.`;
     const past = Math.max(bed.min.x - b.min.x, b.max.x - bed.max.x, bed.min.y - b.min.y, b.max.y - bed.max.y);
-    return `${name} sticks out${past > 0.05 ? ` ${past.toFixed(1)} mm` : ''} past the edge of the plate.`;
+    return ja ? `${name} がプレートの端から${past > 0.05 ? ` ${past.toFixed(1)} mm ` : ''}はみ出しています。` : `${name} sticks out${past > 0.05 ? ` ${past.toFixed(1)} mm` : ''} past the edge of the plate.`;
   }));
   return lines.length ? lines.join('\n') : null;
 }
@@ -515,7 +525,7 @@ export function turnsToFit(s = getState()): Map<number, number> {
 
 export function turnOntoBed() {
   const turns = turnsToFit();
-  undoable('Turn to fit', () => setState((s) => ({ objects: arrange(s.objects.map((o) => turns.has(o.id) ? { ...o, instances: o.instances.map((i) => ({ ...i, rotZ: turns.get(o.id)! })) } : o), bedArea(), packing(s)) })));
+  undoable(getLocale() === 'ja' ? '収まるように回転' : 'Turn to fit', () => setState((s) => ({ objects: arrange(s.objects.map((o) => turns.has(o.id) ? { ...o, instances: o.instances.map((i) => ({ ...i, rotZ: turns.get(o.id)! })) } : o), bedArea(), packing(s)) })));
 }
 
 export interface JobSink {
@@ -545,7 +555,7 @@ export function runJob(api: Api, request: JobRequest, signature: string, sink: J
           if (e.stage === 'cached') spent = true;
           else if (e.stage !== 'queued') began ||= performance.now();
           const progress = sliceProgress(e);
-          if (e.stage === 'verify' && e.pct >= 100 && request.output === 'gcode.3mf') progress.stage = 'Packaging sliced plate';
+          if (e.stage === 'verify' && e.pct >= 100 && request.output === 'gcode.3mf') progress.stage = getLocale() === 'ja' ? 'スライス済みプレートをパッケージ化中' : 'Packaging sliced plate';
           if (progress.pct >= pct || progress.queuePosition) sink.progress({ id, ...progress });
           pct = Math.max(pct, progress.pct);
         },
@@ -590,11 +600,12 @@ export async function plateJob(s = getState(), ask = true, remap?: (apply: () =>
   if (offers.offerUndecided()) return offers.OFFER_UNDECIDED;
   const outside = outsideVolumeWarning(s);
   if (outside) return outside;
+  const ja = getLocale() === 'ja';
   const slots = await import('./printers/slot-check'), issues = slots.slotIssues(s);
   if (issues.missing.size) {
-    const text = [`${slots.missingText(issues)}.`, ...(issues.empty.size ? [`${slots.emptyText(issues)}. Choose its filament under the printer.`] : [])].join('\n');
+    const text = [`${slots.missingText(issues)}.`, ...(issues.empty.size ? [`${slots.emptyText(issues)}. ${ja ? 'プリンターの下からフィラメントを選択してください。' : 'Choose its filament under the printer.'}`] : [])].join('\n');
     if (!slotFilaments(s).some(Boolean)) return text;
-    if (!ask || !(await confirmDialog('Oops, that slot isn\'t available', text, ['Move to a free slot', 'Cancel']))) return ask ? null : text;
+    if (!ask || !(await confirmDialog(ja ? 'そのスロットは利用できません' : 'Oops, that slot isn\'t available', text, ja ? ['空きスロットへ移動', 'キャンセル'] : ['Move to a free slot', 'Cancel']))) return ask ? null : text;
     const apply = () => slots.remapMissing(issues);
     if (!remap) {
       apply();
@@ -603,13 +614,13 @@ export async function plateJob(s = getState(), ask = true, remap?: (apply: () =>
     const next = remap(apply);
     return next && plateJob(next, ask, remap);
   }
-  if (issues.empty.size) return `${slots.emptyText(issues)}. Choose its filament under the printer first.`;
+  if (issues.empty.size) return `${slots.emptyText(issues)}. ${ja ? '先にプリンターの下からフィラメントを選択してください。' : 'Choose its filament under the printer first.'}`;
   const finConflicts = (await import('./plater/supportFins')).supportFinsConflicts(s);
   if (finConflicts) return finConflicts;
   if (nativeSupportCapable(s) && (String(effectiveConfig(s, 'process').support_style) === 'native' || s.objects.some((o) => o.settings.support_style === 'native'))) {
     const conflicts = (await import('./plater/nativeSupport')).nativeSupportConflicts(s);
     if (conflicts && !ask) return conflicts;
-    if (conflicts && !(await confirmDialog('Native support', `${conflicts} Would you like to slice anyway?`))) return null;
+    if (conflicts && !(await confirmDialog(ja ? 'ネイティブサポート' : 'Native support', ja ? `${conflicts} このままスライスしますか？` : `${conflicts} Would you like to slice anyway?`))) return null;
   }
   return jobRequest(slots.slicedSlots(s));
 }
@@ -667,7 +678,7 @@ export async function slice(calib?: { kind: string; params: string; head?: strin
   const [{methodAvailability}, {methodSelectionProblem}] = await Promise.all([import('./profiles/method-context'), import('./profiles/capabilities')]);
   if (!unchanged()) return;
   const methodProblem = methodSelectionProblem(methodAvailability(s), effectiveConfig(s, 'process'));
-  if (methodProblem) return void setState({ job: { state: 'failed', pct: 0, stage: '', error: `That slicing method isn't available right now: ${methodProblem.reason}`, errorCode: 'slice_refused' } });
+  if (methodProblem) return void setState({ job: { state: 'failed', pct: 0, stage: '', error: getLocale() === 'ja' ? `このスライス方式は現在利用できません: ${methodProblem.reason}` : `That slicing method isn't available right now: ${methodProblem.reason}`, errorCode: 'slice_refused' } });
   const { library, output } = jobFields(s);
   const request = calib ? { library, project: calibProject(s, calib.kind), output, events: [], files: [], calib: calib.kind, calib_params: calib.params, calib_head: calib.head }
     : await plateJob(s, true, (apply) => {
@@ -679,7 +690,7 @@ export async function slice(calib?: { kind: string; params: string; head?: strin
     }).catch(async (e: unknown) => {
       if ((e as { code?: string }).code !== 'profiles_moved' || !unchanged()) return String(e);
       await (await import('./profiles/transactions')).refreshLibrary();
-      if (current()) setState({ job: { state: 'failed', pct: 0, stage: '', error: PROFILES_MOVED, errorCode: 'slice_refused' } });
+      if (current()) setState({ job: { state: 'failed', pct: 0, stage: '', error: profilesMoved(), errorCode: 'slice_refused' } });
       return null;
     });
   if (!unchanged() || request === null) return;
@@ -793,13 +804,14 @@ export function canExport(s = getState()): boolean {
 export const curveRefused = (s: State) => !!(s.job.status?.record as { could_not_curve?: unknown[] } | undefined)?.could_not_curve?.length;
 
 export function fileUse(machine = printerPreset(getState())) {
-  const printer = machine?.model?.replace(/^Bambu Lab /, '') ?? 'printer';
+  const ja = getLocale() === 'ja';
+  const printer = machine?.model?.replace(/^Bambu Lab /, '') ?? (ja ? 'プリンター' : 'printer');
   return machine?.vendor === 'BBL'
-    ? `Copy the file onto your ${printer}'s microSD card to start printing.`
-    : `Copy the file onto your ${printer}'s USB drive to start printing.`;
+    ? (ja ? `ファイルを ${printer} のmicroSDカードにコピーしてプリントを開始してください。` : `Copy the file onto your ${printer}'s microSD card to start printing.`)
+    : (ja ? `ファイルを ${printer} のUSBドライブにコピーしてプリントを開始してください。` : `Copy the file onto your ${printer}'s USB drive to start printing.`);
 }
 
-export const STALE_RESULT_TIP = 'Settings changed since the last slice; slice again';
+export const STALE_RESULT_TIP = getLocale() === 'ja' ? '前回のスライス以降に設定が変更されました。再度スライスしてください' : 'Settings changed since the last slice; slice again';
 
 export function exportBlocked(s: State) {
   if (!s.objects.length) return toast('export_nothing_to_export');

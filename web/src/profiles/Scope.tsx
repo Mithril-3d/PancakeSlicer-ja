@@ -5,6 +5,7 @@ import { undoable } from '../state/history';
 import { removeRangeOptions } from '../plater/ranges';
 import { selectChanges, type ChangeTarget, type SettingChange } from '../state/changes';
 import { revert } from './stack';
+import { useLocale } from '../i18n';
 
 const cache = new WeakMap<State, Map<string, SettingChange[]>>();
 const changesOf = (s: State, type: PresetType, slot: number) => {
@@ -32,10 +33,12 @@ function dropOf(s: State, type: PresetType, key: string, slot: number, t: Change
 interface Props { type: PresetType; slot?: number; optKey: string; target?: ChangeTarget }
 
 export function ScopeMark({ type, slot = 0, optKey, target = {} }: Props) {
+  const ja = useLocale() === 'ja';
   const key = splitKey(optKey)[0];
   const below = useStore((s) => dropOf(s, type, key, slot, target)?.below);
   if (!below) return <span className="scope" />;
-  const label = `Use ${below} value`;
+  const belowLabel = ja ? (below === 'preset' ? 'プリセット' : below === 'project' ? 'プロジェクト' : 'オブジェクト') : below;
+  const label = ja ? `${belowLabel}の値を使用` : `Use ${below} value`;
   return (
     <span className="scope">
       <button type="button" className="scope-use" aria-label={`${label}: ${key}`}

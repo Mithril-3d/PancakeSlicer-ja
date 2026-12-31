@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocale } from '../i18n';
 import { confirmDialog } from '../components/Ask';
 import { Dropdown } from '../components/Dropdown';
 import { NumberBox } from '../components/Field';
@@ -19,19 +20,21 @@ export function PercentRow({ printer, control, label, reported, range, offline }
 }
 
 export function ZOffsetRow({ printer, reported, range, offline }: { printer: string; reported?: number; range?: TuningRange; offline: boolean }) {
+  const ja = useLocale() === 'ja';
   const ctl = useDeviceControl(printer, { control: 'z_offset' }, reported), value = ctl.value;
   if (value === undefined) return null;
-  return <ControlRow label="Z offset">{() => <><span className="device-row-value device-z-offset"><span className="device-z-offset-value">{signed(value)} mm</span>
-    {range && Z_STEPS.map((step) => <button key={step} type="button" className="btn" aria-label={`Z offset ${signed(step)} mm`} disabled={offline || value + step < range.min || value + step > range.max} onClick={() => ctl.commit(value + step)}>{signed(step)}</button>)}</span><ControlError error={ctl.error} /></>}</ControlRow>;
+  return <ControlRow label={ja ? 'Zオフセット' : 'Z offset'}>{() => <><span className="device-row-value device-z-offset"><span className="device-z-offset-value">{signed(value)} mm</span>
+    {range && Z_STEPS.map((step) => <button key={step} type="button" className="btn" aria-label={ja ? `Zオフセット ${signed(step)} mm` : `Z offset ${signed(step)} mm`} disabled={offline || value + step < range.min || value + step > range.max} onClick={() => ctl.commit(value + step)}>{signed(step)}</button>)}</span><ControlError error={ctl.error} /></>}</ControlRow>;
 }
 
 export function MacrosCard({ printer, name, macros, active, busy, act }: { printer: string; name: string; macros: readonly string[]; active: boolean; busy: boolean; act(work: () => Promise<void>): Promise<boolean> }) {
+  const ja = useLocale() === 'ja';
   const [picked, pick] = useState(''), chosen = macros.includes(picked) ? picked : '';
   const run = () => void act(async () => {
-    if (active && !await confirmDialog('Run macro', `Run ${chosen} while ${name} is printing?`, ['Run', 'Cancel'])) return;
+    if (active && !await confirmDialog(ja ? 'マクロを実行' : 'Run macro', ja ? `${name} の造形中に ${chosen} を実行しますか？` : `Run ${chosen} while ${name} is printing?`, ja ? ['実行', 'キャンセル'] : ['Run', 'Cancel'])) return;
     await runMacro(printer, chosen);
   });
-  return <Card title="Macros"><div className="device-macros">
-    <Dropdown aria-label="Macro" value={chosen} placeholder="Pick a macro…" disabled={busy} options={macros.map((m) => ({ value: m, label: m }))} onValueChange={pick} />
-    <button type="button" className="btn" disabled={busy || !chosen} onClick={run}>Run</button></div></Card>;
+  return <Card title={ja ? 'マクロ' : 'Macros'}><div className="device-macros">
+    <Dropdown aria-label={ja ? 'マクロ' : 'Macro'} value={chosen} placeholder={ja ? 'マクロを選択…' : 'Pick a macro…'} disabled={busy} options={macros.map((m) => ({ value: m, label: m }))} onValueChange={pick} />
+    <button type="button" className="btn" disabled={busy || !chosen} onClick={run}>{ja ? '実行' : 'Run'}</button></div></Card>;
 }

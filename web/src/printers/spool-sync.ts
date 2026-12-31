@@ -1,4 +1,5 @@
 import { appUrl } from '../app-url';
+import { getLocale } from '../i18n';
 import { responseError } from '../api/access';
 import { catalogLine, catalogList, tuningFor } from '../catalog/read';
 import type { CatalogEntry } from '../catalog/types';
@@ -44,14 +45,15 @@ async function presetFor(slot: SpoolSlot, entries: CatalogEntry[], variant: stri
 }
 
 export async function syncSpoolFilaments(printer: string, unit: SpoolUnit) {
-  const { name: unitTitle, path, label } = units[unit], title = `Sync from ${unitTitle}`;
+  const ja = getLocale() === 'ja';
+  const { name: unitTitle, path, label } = units[unit], title = ja ? `${unitTitle} から同期` : `Sync from ${unitTitle}`;
   const generation = documentGeneration();
   const current = () => generation === documentGeneration() && getState().printer === printer;
   const response = await fetch(appUrl(`/api/printer-connections/${encodeURIComponent(printer)}/${path}`), { cache: 'no-store' });
   if (!response.ok) throw await responseError(response);
   const { slots } = await response.json() as { slots: SpoolSlot[] };
   if (!current()) return;
-  if (!slots.length) return messageDialog(title, `No spools loaded in the ${unitTitle}.`);
+  if (!slots.length) return messageDialog(title, ja ? `${unitTitle} にスプールがセットされていません。` : `No spools loaded in the ${unitTitle}.`);
 
   const { id: variant } = variantOf(getState(), printer);
   const { entries } = await catalogList('filaments');
@@ -59,11 +61,11 @@ export async function syncSpoolFilaments(printer: string, unit: SpoolUnit) {
   if (!current()) return;
   const usable = plan.flatMap(({ slot, product }) => product ? [{ slot, product }] : []);
   const summary = plan.map(({ slot, product }) => {
-    const material = [slot.name || slot.type || 'Unknown material', slot.colour].filter(Boolean).join(' · ');
-    return `${label(slot)} → Slot ${indexOf(slot) + 1} · ${material}\n${product ?? 'Skipped — no matching preset'}`;
+    const material = [slot.name || slot.type || (ja ? '不明な素材' : 'Unknown material'), slot.colour].filter(Boolean).join(' · ');
+    return ja ? `${label(slot)} → スロット ${indexOf(slot) + 1} · ${material}\n${product ?? 'スキップ — 一致するプリセットがありません'}` : `${label(slot)} → Slot ${indexOf(slot) + 1} · ${material}\n${product ?? 'Skipped — no matching preset'}`;
   }).join('\n\n');
   if (!usable.length) return messageDialog(title, summary);
-  const approved = await confirmDialog(title, `${summary}\n\nUpdates the filament and colour for each slot above.`, ['Import filaments', 'Cancel']);
+  const approved = await confirmDialog(title, ja ? `${summary}\n\n上記各スロットのフィラメントと色を更新します。` : `${summary}\n\nUpdates the filament and colour for each slot above.`, ja ? ['フィラメントを取り込む', 'キャンセル'] : ['Import filaments', 'Cancel']);
   if (!approved || !current()) return;
 
   const state = getState();

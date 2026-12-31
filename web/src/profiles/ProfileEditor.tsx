@@ -46,6 +46,7 @@ import { Sep, joinParts } from '../separator';
 import { slotFilaments } from './slots';
 import { randomId } from '../random-id';
 import { openLibrary, openSlideOutEditor } from '../navigation';
+import { getLocale, useLocale } from '../i18n';
 const ConnectionEditor = preloadable(() => import('../printers/ConnectionEditor').then(m => ({default: m.ConnectionEditor})));
 const SWAP_KEYS: ReadonlySet<string> = new Set(['manual_filament_change']);
 export interface ProfileDraft { speedModel?: SpeedModel | null; speedOverrides?: Config; scales?: ScaleRow[];  printOverrides?: Config;  cleared?: string[];  locked?: string[]; values: Config; baseline: Config; origin: import("./view").ProfileRecord | undefined; printer: string;staged?:ProfileSave}
@@ -60,6 +61,7 @@ export function acknowledgedProfileDraft(current:ProfileDraft,submitted:ProfileD
   return {...current,values,baseline,origin};
 }
 export function ProfileEditor({type, name, draft, initialAux, update: writeDraft, onBack, onClose, onSavedAs, onSavingChange, onRemove, onDuplicate, foldActions = false, renameRequest}: {type: PresetType; name: string; draft?: ProfileDraft; initialAux?: string; renameRequest?: {key: string; at: number}; update(key: string, draft: ProfileDraft | null, printer?: string): void; onBack(): void; onClose?(): void; onSavedAs?(key: string): void; onRemove(): void; onDuplicate?(): void; onSavingChange?(saving: boolean): void; foldActions?: boolean}) {
+  const ja = useLocale() === 'ja';
   const records = useStore(s => s.records);
   const ready=useStore(s=>s.profileLibraryLoad.state==='ready');
   const problem=useStore(s=>recordProblems(s,type,name,recordOf(s,type,name)?.name ?? '').join('\n') || undefined);
@@ -70,7 +72,7 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
   const resolved = useStore((st) => resolvePreset(st, type, name));
   const source = useMemo(() => recordOf(getState(), type, name), [records, type, name]);
   const key = JSON.stringify([type, name]);
-  const profileName = source?.name ?? resolved.base?.name ?? 'Unavailable profile';
+  const profileName = source?.name ?? resolved.base?.name ?? (ja ? '利用できないプロファイル' : 'Unavailable profile');
   const baseline = draft?.baseline ?? resolved.config, values = draft?.values ?? resolved.config;
   const changes = useMemo(() => changedKeys(values, baseline), [values, baseline]);
   const mode=useStore(effectiveMode);
@@ -147,7 +149,7 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
   const makeDynamic = () => { const current = latest.current;
     update(key, {...current, cleared: [...new Set([...current.cleared ?? [], ...DEFAULT_SCALES.map((r) => r.key)])], scales: [...DEFAULT_SCALES], speedModel: newSpeedModel()}); };
   const makeRegular = async () => {
-    if (!await confirmDialog('Make regular', `Lock in the calculated values for a ${nozzle} mm nozzle and ${height.toFixed(2)} mm layer height?`, ['Make regular', 'Cancel'])) return;
+    if (!await confirmDialog(ja ? '通常プロファイルに変換' : 'Make regular', ja ? `${nozzle} mm ノズル・${height.toFixed(2)} mm 積層ピッチの計算値を固定しますか？` : `Lock in the calculated values for a ${nozzle} mm nozzle and ${height.toFixed(2)} mm layer height?`, ja ? ['通常に変換', 'キャンセル'] : ['Make regular', 'Cancel'])) return;
     const current = latest.current;
     const locked = Object.fromEntries([...scales.map((r) => r.key), ...SPEED_KEYS].flatMap((k) => current.values[k] === undefined ? [] : [[k, current.values[k]!]]));
     update(key, {...current, values: {...current.values, ...locked, layer_height: String(height)}, locked: Object.keys(locked), scales: [], speedModel: null}); };
@@ -185,11 +187,11 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
   const shown = useMemo(() => draftProfile ? {...values, ...normalizeConfig(draftProfile.values, true), ...Object.fromEntries(Object.entries(changes).filter(([k]) => draftProfile.layers?.[k]?.calibration !== undefined))} : values, [values, draftProfile, changes]);
   const lifted = useMemo(() => type !== 'process' ? {} : Object.fromEntries((['top', 'bottom'] as const).flatMap((side) => {
     const e = effectiveShells(shown, side, height);
-    return e.lifted ? [[`${side}_shell_layers`, `${e.effective} at ${height} mm to keep ≥ ${e.thickness} mm`]] : [];
-  })), [type, shown, height]);
+    return e.lifted ? [[`${side}_shell_layers`, ja ? `${e.effective}（${height} mm で ${e.thickness} mm 以上を維持）` : `${e.effective} at ${height} mm to keep ≥ ${e.thickness} mm`]] : [];
+  })), [type, shown, height, ja]);
   const swap = type === 'machine' ? (source as PrinterRecord | undefined)?.swap : undefined;
-  const swapText = swap === 'manual' && !('manual_filament_change' in {...ownValues(type, source), ...changes}) && String([shown.manual_filament_change].flat()[0]) === '1' ? 'On because this printer swaps filament by hand' : swap === 'ams' ? 'Off because this printer swaps filament with an AMS' : undefined;
-  const sourceText = useMemo(() => ({...Object.fromEntries(scales.map((r) => [r.key, r.basis === 'nozzle' ? `${r.factor} × nozzle ${nozzle}` : r.basis === 'layer' ? `${r.factor} × layer height ${height}` : `⌈ ${r.factor} mm ÷ layer height ${height} ⌉`])), ...Object.fromEntries(Object.keys(fromPrinter).map((k) => [k, `Set by ${printerName}`])), ...lifted, ...Object.fromEntries(Object.entries(speedResolution.details).map(([key, d]) => [key, joinParts([`${d.speed} mm/s`, d.override && 'Absolute override', d.limit && `capped by ${d.limit.toLowerCase()}`])])), ...(swapText ? {manual_filament_change: swapText} : {})}), [scales, nozzle, height, fromPrinter, printerName, lifted, speedResolution, swapText]);
+  const swapText = swap === 'manual' && !('manual_filament_change' in {...ownValues(type, source), ...changes}) && String([shown.manual_filament_change].flat()[0]) === '1' ? (ja ? 'このプリンターは手動フィラメント交換のためオン' : 'On because this printer swaps filament by hand') : swap === 'ams' ? (ja ? 'このプリンターはAMS交換のためオフ' : 'Off because this printer swaps filament with an AMS') : undefined;
+  const sourceText = useMemo(() => ({...Object.fromEntries(scales.map((r) => [r.key, r.basis === 'nozzle' ? (ja ? `${r.factor} × ノズル ${nozzle}` : `${r.factor} × nozzle ${nozzle}`) : r.basis === 'layer' ? (ja ? `${r.factor} × 積層ピッチ ${height}` : `${r.factor} × layer height ${height}`) : (ja ? `⌈ ${r.factor} mm ÷ 積層ピッチ ${height} ⌉` : `⌈ ${r.factor} mm ÷ layer height ${height} ⌉`)])), ...Object.fromEntries(Object.keys(fromPrinter).map((k) => [k, ja ? `${printerName} で設定` : `Set by ${printerName}`])), ...lifted, ...Object.fromEntries(Object.entries(speedResolution.details).map(([key, d]) => [key, joinParts([`${d.speed} mm/s`, d.override && (ja ? '絶対値で上書き' : 'Absolute override'), d.limit && (ja ? `${d.limit.toLowerCase()} により制限` : `capped by ${d.limit.toLowerCase()}`)])])), ...(swapText ? {manual_filament_change: swapText} : {})}), [scales, nozzle, height, fromPrinter, printerName, lifted, speedResolution, swapText, ja]);
   const sources = useMemo(() => {
     const base = settingSources(getState(), type, name);
     if (type !== 'process') return swapText ? {...base, manual_filament_change: 'printer' as const} : base;
@@ -238,15 +240,15 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
     const s = getState(), current = recordOf(s, type, name);
     if (asNew !== undefined) { const issue = newProfileNameError(s, type, asNew); if (issue) { setError(issue); return; } }
     const submitted={...latest.current,values:structuredClone(latest.current.values)};
-    if (!s.api) {setError('Offline right now—your edits are safely kept in this tab.'); return;}
-    if (!current || current.archived) {setError(resolved.error ?? 'That profile isn\'t available right now, but your edits are safely kept here.'); return;}
+    if (!s.api) {setError(ja ? '現在オフラインです。編集内容はこのタブに安全に保持されています。' : 'Offline right now—your edits are safely kept in this tab.'); return;}
+    if (!current || current.archived) {setError(resolved.error ?? (ja ? 'このプロファイルは現在利用できませんが、編集内容はここに安全に保持されています。' : 'That profile isn\'t available right now, but your edits are safely kept here.')); return;}
     m.send({type: 'SAVE'});
     const request = m.get().context.request;
     try {
       let next: ProfileRecord = draftRecordOf(submitted, current);
       if (type === 'machine' && submitted.printOverrides) next = {...next, printOverrides: submitted.printOverrides} as PrinterRecord;
       if (asNew !== undefined) next = recordCopy(recordKind(type), next, `profile:${randomId()}`, asNew.trim());
-      await commitRecords([{kind: recordKind(type), record: next, ...(asNew === undefined && submitted.origin ? {base: submitted.origin} : {})}], {label: 'Save profile', apply: submitted.staged ? (state) => acknowledgeProfileSave(state, submitted.staged!, submitted.values) : undefined});
+      await commitRecords([{kind: recordKind(type), record: next, ...(asNew === undefined && submitted.origin ? {base: submitted.origin} : {})}], {label: ja ? 'プロファイルを保存' : 'Save profile', apply: submitted.staged ? (state) => acknowledgeProfileSave(state, submitted.staged!, submitted.values) : undefined});
       if (asNew !== undefined) {
         update(key, null); setNewName(null); m.send({type: 'SAVED', request}); toast('saved_as', { value: asNew.trim() });
         if (type !== 'process' || ownerPrinter === getState().printer) {
@@ -256,7 +258,7 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
         return;
       }
       const origin = recordOf(getState(), type, name);
-      if (!origin) throw new Error('This profile was removed while you were saving. Don\'t worry, your edits are still here!');
+      if (!origin) throw new Error(ja ? '保存中にこのプロファイルが削除されました。編集内容はそのまま残っています。' : 'This profile was removed while you were saving. Don\'t worry, your edits are still here!');
       update(key, type === 'process' && ownerPrinter !== getState().printer ? null : acknowledgedProfileDraft(latest.current, submitted, origin, submitted.values)); m.send({type: 'SAVED', request}); toast('saved_2', { profileName });
     } catch (e) { discarded(e); m.send({type: 'FAIL', request, error: e instanceof Error ? e.message : String(e)}); }
   };
@@ -264,14 +266,14 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
     const tune = Object.fromEntries(Object.entries(changes).filter(([k]) => isCalibrationKey(k)));
     if (!m.can({type: 'SAVE'}) || !Object.keys(tune).length) return;
     const s = getState(), filament = recordOf(s, type, name), slot = Math.max(0, slotFilaments(s).indexOf(name));
-    if (!filament || !s.api) { setError('Offline right now—your edits are safely kept in this tab.'); return; }
+    if (!filament || !s.api) { setError(ja ? '現在オフラインです。編集内容はこのタブに安全に保持されています。' : 'Offline right now—your edits are safely kept in this tab.'); return; }
     const row = calibrationFor(s, name, slot, s.printer), submitted = latest.current;
     const next: CalibrationRow = row ? {...row, revision: row.revision + 1, values: {...row.values, ...tune}}
       : {id: `calibration:${randomId()}`, revision: 0, filament: filament.id, printer: s.printer, ...calibrationTarget(s, s.printer, slotNozzle(s, s.printer, slot)), values: {...tune}};
     m.send({type: 'SAVE'});
     const request = m.get().context.request;
     try {
-      await commitRecords([{kind: 'calibration', record: next}], {label: 'Save for printer',
+      await commitRecords([{kind: 'calibration', record: next}], {label: ja ? 'プリンター用に保存' : 'Save for printer',
         apply: submitted.staged ? (state) => acknowledgeProfileSave(state, submitted.staged!, submitted.values) : undefined});
       const left = Object.fromEntries(Object.entries(changes).filter(([k]) => !isCalibrationKey(k)));
       update(key, Object.keys(left).length || scalesDirty || speedDirty || overridesDirty ? {...submitted, values: {...submitted.baseline, ...left}, staged: undefined} : null);
@@ -279,7 +281,7 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
     } catch (e) { discarded(e); m.send({type: 'FAIL', request, error: e instanceof Error ? e.message : String(e)}); }
   };
   const [newName, setNewName] = useState<string | null>(null);
-  const printerModel = useStore((st) => { const r = resolvePreset(st, 'machine', st.printer); return modelLabel(r.config, r.base?.vendor ?? '') || r.name || 'this printer'; });
+  const printerModel = useStore((st) => { const r = resolvePreset(st, 'machine', st.printer); return modelLabel(r.config, r.base?.vendor ?? '') || r.name || (ja ? 'このプリンター' : 'this printer'); });
   const renamable = !!source && !source.archived;
   const naming = snap.value === 'naming' || snap.value === 'renaming' ? snap.context.name : null, nameError = naming === null ? null : snap.context.nameError;
   const nameInput = useRef<HTMLInputElement>(null);
@@ -287,12 +289,12 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
   useEffect(() => {if (renameRequest?.key === name && Date.now() - renameRequest.at < 2000) startRename();}, [renameRequest]);
   const writeName = async (next: string) => {
     const current = recordOf(getState(), type, name);
-    if (!current) throw new Error('Oops! This profile isn\'t available right now.');
+    if (!current) throw new Error(ja ? 'このプロファイルは現在利用できません。' : 'Oops! This profile isn\'t available right now.');
     const prior = current.name;
-    await commitRecords([{kind: recordKind(type), record: {...current, name: next}}], {label: 'Rename'});
+    await commitRecords([{kind: recordKind(type), record: {...current, name: next}}], {label: ja ? '名前を変更' : 'Rename'});
     const renamed = recordOf(getState(), type, name);
     if (draft && renamed) update(key, {...latest.current, origin: renamed});
-    toast('renamed', { next }, { action: {label: 'Undo', run: () => {
+    toast('renamed', { next }, { action: {label: ja ? '元に戻す' : 'Undo', run: () => {
       if (!m.can({type: 'RENAME', name: next})) {toast('rename_wait_for_save'); return;}
       m.send({type: 'RENAME', name: next}); m.send({type: 'TYPE', value: prior}); void commitName();
     }} });
@@ -311,37 +313,37 @@ export function ProfileEditor({type, name, draft, initialAux, update: writeDraft
     catch (e) {m.send({type: 'RENAME_FAIL', request, error: e instanceof Error ? e.message : String(e)});}
   };
   if (type === 'filament' && scopeSnap.context.side && resolved.record) return <PrinterValuesEditor filament={resolved.record.id} side={scopeSnap.context.side} profileName={profileName} onClose={onClose}/>;
-  if (resolved.record && resolved.error && resolved.state !== 'failed') return <DetailPane label={`Edit ${profileName}`} error={problem ?? resolved.error}
+  if (resolved.record && resolved.error && resolved.state !== 'failed') return <DetailPane label={ja ? `${profileName} を編集` : `Edit ${profileName}`} error={problem ?? resolved.error}
     identity={<span className="pf-editor-name"><strong>{profileName}</strong></span>} summary={null}
     controls={type === 'machine' && source ? <NozzleSize printerId={source.id} disabled={!ready}/> : null}>
-    {!problem && !/^Pick a printer/.test(resolved.error) && <p className="opt-note">{type === 'machine' ? 'Tweak the nozzles above to settings your printer can slice with — the rest of its settings will pop back up once they resolve.' : 'Its settings will pop right back once the service can resolve them.'}</p>}
+    {!problem && !/^Pick a printer/.test(resolved.error) && <p className="opt-note">{type === 'machine' ? (ja ? '上のノズル設定をプリンターでスライス可能な値に調整してください。解決されると残りの設定が表示されます。' : 'Tweak the nozzles above to settings your printer can slice with — the rest of its settings will pop back up once they resolve.') : (ja ? 'サービスが解決できると設定が表示されます。' : 'Its settings will pop right back once the service can resolve them.')}</p>}
   </DetailPane>;
-  if (!resolved.record || resolved.error) return <section className="pf-full-editor"><div className="pf-editor-error" role="alert"><strong>{resolved.record?.name ?? 'Profile unavailable'}</strong><p>{resolved.error ?? 'Oops! We couldn\'t load that profile.'}</p><button type="button" className="btn" onClick={() => void (async () => {try {const {loadCatalog}=await import('../actions');await loadCatalog();const s=getState();if(s.profileLibraryLoad.state==='failed')throw new Error(s.profileLibraryLoad.error);if(!findProfile(s,type,name))throw new Error('That profile is still unavailable.');} catch(e) {setError(e instanceof Error ? e.message : String(e));}})()}>Retry</button>{error && <p>{error}</p>}</div><button type="button" className="btn-ghost" onClick={onBack}>Close profiles</button></section>;
-  return <DetailPane label={`Edit ${profileName}`} error={error ?? problem}
-    identity={<>{naming !== null ? <input ref={nameInput} autoFocus onFocus={e => e.currentTarget.select()} className="pf-name-input" aria-label="Profile name" aria-invalid={!!nameError} aria-describedby={nameError ? `${key}-name-error` : undefined} value={naming} autoComplete="off" spellCheck={false}
+  if (!resolved.record || resolved.error) return <section className="pf-full-editor"><div className="pf-editor-error" role="alert"><strong>{resolved.record?.name ?? (ja ? '利用できないプロファイル' : 'Profile unavailable')}</strong><p>{resolved.error ?? (ja ? 'プロファイルを読み込めませんでした。' : 'Oops! We couldn\'t load that profile.')}</p><button type="button" className="btn" onClick={() => void (async () => {try {const {loadCatalog}=await import('../actions');await loadCatalog();const s=getState();if(s.profileLibraryLoad.state==='failed')throw new Error(s.profileLibraryLoad.error);if(!findProfile(s,type,name))throw new Error(ja ? 'このプロファイルは引き続き利用できません。' : 'That profile is still unavailable.');} catch(e) {setError(e instanceof Error ? e.message : String(e));}})()}>{ja ? '再試行' : 'Retry'}</button>{error && <p>{error}</p>}</div><button type="button" className="btn-ghost" onClick={onBack}>{ja ? 'プロファイルを閉じる' : 'Close profiles'}</button></section>;
+  return <DetailPane label={ja ? `${profileName} を編集` : `Edit ${profileName}`} error={error ?? problem}
+    identity={<>{naming !== null ? <input ref={nameInput} autoFocus onFocus={e => e.currentTarget.select()} className="pf-name-input" aria-label={ja ? 'プロファイル名' : 'Profile name'} aria-invalid={!!nameError} aria-describedby={nameError ? `${key}-name-error` : undefined} value={naming} autoComplete="off" spellCheck={false}
         readOnly={snap.value === 'renaming'} onChange={e => m.send({type: 'TYPE', value: e.target.value})} onBlur={() => void commitName()}
         onKeyDown={e => {if (e.key === 'Enter') {e.preventDefault(); void commitName();} else if (e.key === 'Escape' && snap.value === 'naming') {e.preventDefault(); e.stopPropagation(); m.send({type: 'CANCEL'});}}}/>
-        : <span className="pf-editor-name"><strong onClick={renamable ? startRename : undefined} data-renamable={renamable || undefined}>{profileName}</strong>{dynamic && <DynamicBadge/>}{renamable && <button type="button" className="reset-icon pf-rename" aria-label="Rename" disabled={saving} onClick={startRename}><Glyph name="edit" size={14}/></button>}</span>}</>}
-    summary={nameError ? <div className="pf-editor-summary pf-name-error" id={`${key}-name-error`} role="alert">{nameError}</div> : <div className="pf-editor-summary">{type === 'process' ? autoPreferences(source) : profileSummary(type, values)}{draft?.staged && <><Sep/>Includes project changes</>}</div>}
-    controls={<>{type === 'machine' && source && <NozzleSize printerId={source.id} disabled={saving || dirty || !ready}/>}{type === 'machine' && source && <BuildPlateField printerId={source.id} disabled={saving || !ready} draft={draftProfile?.setup}/>}{(dirty || saving) && (newName !== null ? <span className="pf-save-as"><input className="text" autoFocus aria-label="New profile name" value={newName} disabled={saving}
+        : <span className="pf-editor-name"><strong onClick={renamable ? startRename : undefined} data-renamable={renamable || undefined}>{profileName}</strong>{dynamic && <DynamicBadge/>}{renamable && <button type="button" className="reset-icon pf-rename" aria-label={ja ? '名前を変更' : 'Rename'} disabled={saving} onClick={startRename}><Glyph name="edit" size={14}/></button>}</span>}</>}
+    summary={nameError ? <div className="pf-editor-summary pf-name-error" id={`${key}-name-error`} role="alert">{nameError}</div> : <div className="pf-editor-summary">{type === 'process' ? autoPreferences(source) : profileSummary(type, values)}{draft?.staged && <><Sep/>{ja ? 'プロジェクトの変更を含む' : 'Includes project changes'}</>}</div>}
+    controls={<>{type === 'machine' && source && <NozzleSize printerId={source.id} disabled={saving || dirty || !ready}/>}{type === 'machine' && source && <BuildPlateField printerId={source.id} disabled={saving || !ready} draft={draftProfile?.setup}/>}{(dirty || saving) && (newName !== null ? <span className="pf-save-as"><input className="text" autoFocus aria-label={ja ? '新しいプロファイル名' : 'New profile name'} value={newName} disabled={saving}
           onChange={e => {setNewName(e.target.value); setError(null);}} onKeyDown={e => {if (e.key === 'Enter') {e.preventDefault(); void save(newName);} else if (e.key === 'Escape') {e.preventDefault(); e.stopPropagation(); setNewName(null);}}}/>
-          <button type="button" className="btn-ghost" disabled={saving} onClick={() => setNewName(null)}>Cancel</button>
-          <button type="button" className="btn primary" disabled={saving || !newName.trim()} onClick={() => void save(newName)}>{saving ? 'Saving…' : 'Create'}</button></span>
-        : conflicted ? <span className="pf-save-conflict" role="status">Changed elsewhere</span>
+          <button type="button" className="btn-ghost" disabled={saving} onClick={() => setNewName(null)}>{ja ? 'キャンセル' : 'Cancel'}</button>
+          <button type="button" className="btn primary" disabled={saving || !newName.trim()} onClick={() => void save(newName)}>{saving ? (ja ? '保存中…' : 'Saving…') : (ja ? '作成' : 'Create')}</button></span>
+        : conflicted ? <span className="pf-save-conflict" role="status">{ja ? '別の場所で変更されました' : 'Changed elsewhere'}</span>
         : <SaveMenu name={profileName} busy={saving} disabled={saving || !ready} targets={{profile: () => void save(),
           ...(type === 'filament' && Object.keys(changes).some(isCalibrationKey) ? {forPrinter: {model: printerModel, run: () => void saveForPrinter()}} : {}),
           asNew: () => setNewName(profileName.startsWith('My ') ? `${profileName} copy` : `My ${profileName}`)}}/>)}
-        {dirty && !foldActions && <button type="button" className="btn" disabled={saving} onClick={revert}>Revert</button>}
-        {onClose && <button type="button" className="btn" onClick={() => openPalette('/')}>Search settings</button>}
-        {onDuplicate && !foldActions && <button type="button" className="btn" disabled={saving || dirty || !ready} onClick={onDuplicate}>Duplicate</button>}
-        <MenuButton label="Profile actions" className="icon-btn" items={[...(renamable ? [{label: 'Rename', disabled: saving, action: startRename}] : []), ...(type === 'process' && source ? [dynamic ? {label: 'Make regular', disabled: saving, action: () => void makeRegular()} : {label: 'Make dynamic', disabled: saving, action: makeDynamic}] : []), ...(foldActions && dirty ? [{label: 'Revert', disabled: saving, action: revert}] : []), ...(foldActions && onDuplicate ? [{label: 'Duplicate', disabled: saving || dirty || !ready, action: onDuplicate}] : []), {label: type === 'filament' ? 'Use in slot 1' : 'Use in project', disabled:saving || dirty, action:()=>requestPreset(type,0,key && source!.id)}, {label:'Export',output:true,action:()=>void import('./library-io').then(m=>m.exportProfiles({kind:'preset',targets:[{kind:type==='machine'?'printer':type,id:source!.id}]})).catch(e=>toast('profileeditor_failed', { detail: e instanceof Error?e.message:String(e) }))}, {label: 'Reset to base settings', disabled: saving || !Object.keys(ownValues(type, source)).length, action: resetAllToBase}, 'sep', {label:'Delete',disabled:saving,action:onRemove}]}>⋯</MenuButton>{onClose && <button type="button" className="icon-btn pf-editor-close" aria-label="Close" onClick={onClose}><Glyph name="close" size={14}/></button>}</>}>
-    {snap.context.updated && snap.value !== 'conflict' && <div className="pf-editor-note" role="status" data-updated-elsewhere>Updated in another tab or device: {movesText(snap.context.updated)}.
+        {dirty && !foldActions && <button type="button" className="btn" disabled={saving} onClick={revert}>{ja ? '元に戻す' : 'Revert'}</button>}
+        {onClose && <button type="button" className="btn" onClick={() => openPalette('/')}>{ja ? '設定を検索' : 'Search settings'}</button>}
+        {onDuplicate && !foldActions && <button type="button" className="btn" disabled={saving || dirty || !ready} onClick={onDuplicate}>{ja ? '複製' : 'Duplicate'}</button>}
+        <MenuButton label={ja ? 'プロファイル操作' : 'Profile actions'} className="icon-btn" items={[...(renamable ? [{label: ja ? '名前を変更' : 'Rename', disabled: saving, action: startRename}] : []), ...(type === 'process' && source ? [dynamic ? {label: ja ? '通常プロファイルに変換' : 'Make regular', disabled: saving, action: () => void makeRegular()} : {label: ja ? 'ダイナミックに変換' : 'Make dynamic', disabled: saving, action: makeDynamic}] : []), ...(foldActions && dirty ? [{label: ja ? '元に戻す' : 'Revert', disabled: saving, action: revert}] : []), ...(foldActions && onDuplicate ? [{label: ja ? '複製' : 'Duplicate', disabled: saving || dirty || !ready, action: onDuplicate}] : []), {label: type === 'filament' ? (ja ? 'スロット 1 で使用' : 'Use in slot 1') : (ja ? 'プロジェクトで使用' : 'Use in project'), disabled:saving || dirty, action:()=>requestPreset(type,0,key && source!.id)}, {label: ja ? 'エクスポート' : 'Export',output:true,action:()=>void import('./library-io').then(m=>m.exportProfiles({kind:'preset',targets:[{kind:type==='machine'?'printer':type,id:source!.id}]})).catch(e=>toast('profileeditor_failed', { detail: e instanceof Error?e.message:String(e) }))}, {label: ja ? 'ベース設定にリセット' : 'Reset to base settings', disabled: saving || !Object.keys(ownValues(type, source)).length, action: resetAllToBase}, 'sep', {label: ja ? '削除' : 'Delete',disabled:saving,action:onRemove}]}>⋯</MenuButton>{onClose && <button type="button" className="icon-btn pf-editor-close" aria-label={ja ? '閉じる' : 'Close'} onClick={onClose}><Glyph name="close" size={14}/></button>}</>}>
+    {snap.context.updated && snap.value !== 'conflict' && <div className="pf-editor-note" role="status" data-updated-elsewhere>{ja ? `別のタブまたはデバイスで更新されました: ${movesText(snap.context.updated)}。` : `Updated in another tab or device: ${movesText(snap.context.updated)}.`}
       <button type="button" className="btn-ghost" onClick={() => m.send({type: 'SEEN'})}>OK</button></div>}
-    {snap.value === 'conflict' && <div className="pf-editor-error" role="alert">Changed elsewhere: {profileName}{snap.context.conflict?.length ? `: ${movesText(snap.context.conflict)}` : ''} (saved in another tab or device while you were editing it).
-      <span className="pf-conflict-actions"><button type="button" className="btn" onClick={() => {update(key, rebasedProfileDraft(latest.current, recordOf(getState(), type, name), resolvePreset(getState(), type, name).config)); m.send({type: 'KEEP'});}}>Keep my edits on the newer version</button>
-      <button type="button" className="btn-ghost" onClick={() => {update(key, null); m.send({type: 'DISCARD'});}}>Discard my edits</button></span></div>}
-    <fieldset ref={fieldsRef} className="pf-editor-fields" disabled={saving} aria-busy={saving}><SettingsTab type={type} hidePreset editor={editor} auxiliary={!source ? undefined : type === 'process' ? (dynamic ? {label: '✦ Dynamic', modified: scalesDirty || speedDirty, content: <DynamicTab config={shown} speedModel={speedModel} speeds={speedResolution.details} nozzleSpeeds={speedResolution.nozzles?.map((n) => ({ label: `${extruderLabel(n.extruder, speedNozzleCount, speedVendor === 'BBL')} ${n.diameter} mm`, speeds: n.speeds }))} missingReference={speedResolution.missingReference} slowerNote={mixedFlow} onSpeedModel={setSpeedModel} onUseMultiplier={useMultiplier} onEditPrinter={editPrinterBase} rows={scales} nozzle={nozzle} height={height} minHeight={minHeight} maxHeight={maxHeight} readOnly={saving} onChange={setScales} fromPrinter={{name: printerName, values: fromPrinter, printer: printer as PrinterRecord | undefined}}/>} : undefined) : type === 'filament' ? {label:'Printers',initial:scopeSnap.context.returned,content:<FilamentPrinters filament={name} dirty={dirty}/>}
-      : [{label: 'Print overrides', initial: initialAux === 'Print overrides', modified: overridesDirty, content: <PrintOverrides value={overrides} defaults={overrideDefaults} printer={source as PrinterRecord | undefined} readOnly={saving} onChange={setOverrides}/>}, ...(connections ? [{label:'Connection',initial:initialAux === 'Connection',content:<Suspense fallback={null}><ConnectionEditor printer={source.id} name={profileName}/></Suspense>}] : [])]}/></fieldset>
+    {snap.value === 'conflict' && <div className="pf-editor-error" role="alert">{ja ? `別の場所で変更されました: ${profileName}${snap.context.conflict?.length ? `: ${movesText(snap.context.conflict)}` : ''}（編集中に別のタブまたはデバイスで保存されました）。` : `Changed elsewhere: ${profileName}${snap.context.conflict?.length ? `: ${movesText(snap.context.conflict)}` : ''} (saved in another tab or device while you were editing it).`}
+      <span className="pf-conflict-actions"><button type="button" className="btn" onClick={() => {update(key, rebasedProfileDraft(latest.current, recordOf(getState(), type, name), resolvePreset(getState(), type, name).config)); m.send({type: 'KEEP'});}}>{ja ? '新しいバージョン上で自分の編集を維持' : 'Keep my edits on the newer version'}</button>
+      <button type="button" className="btn-ghost" onClick={() => {update(key, null); m.send({type: 'DISCARD'});}}>{ja ? '自分の編集を破棄' : 'Discard my edits'}</button></span></div>}
+    <fieldset ref={fieldsRef} className="pf-editor-fields" disabled={saving} aria-busy={saving}><SettingsTab type={type} hidePreset editor={editor} auxiliary={!source ? undefined : type === 'process' ? (dynamic ? {label: ja ? '✦ ダイナミック' : '✦ Dynamic', modified: scalesDirty || speedDirty, content: <DynamicTab config={shown} speedModel={speedModel} speeds={speedResolution.details} nozzleSpeeds={speedResolution.nozzles?.map((n) => ({ label: `${extruderLabel(n.extruder, speedNozzleCount, speedVendor === 'BBL')} ${n.diameter} mm`, speeds: n.speeds }))} missingReference={speedResolution.missingReference} slowerNote={mixedFlow} onSpeedModel={setSpeedModel} onUseMultiplier={useMultiplier} onEditPrinter={editPrinterBase} rows={scales} nozzle={nozzle} height={height} minHeight={minHeight} maxHeight={maxHeight} readOnly={saving} onChange={setScales} fromPrinter={{name: printerName, values: fromPrinter, printer: printer as PrinterRecord | undefined}}/>} : undefined) : type === 'filament' ? {label: ja ? 'プリンター' : 'Printers',initial:scopeSnap.context.returned,content:<FilamentPrinters filament={name} dirty={dirty}/>}
+      : [{label: ja ? 'プリント上書き' : 'Print overrides', initial: initialAux === 'Print overrides', modified: overridesDirty, content: <PrintOverrides value={overrides} defaults={overrideDefaults} printer={source as PrinterRecord | undefined} readOnly={saving} onChange={setOverrides}/>}, ...(connections ? [{label: ja ? '接続' : 'Connection',initial:initialAux === 'Connection',content:<Suspense fallback={null}><ConnectionEditor printer={source.id} name={profileName}/></Suspense>}] : [])]}/></fieldset>
   </DetailPane>;
 }
 
@@ -352,20 +354,21 @@ export function DetailPane({label, identity, summary, controls, error, children}
     {children}
   </section>;
 }
-const autoPreferences = (p?: ProfileRecord) => { const h = (p as ProcessRecord | undefined)?.preferredHeight; return h ? `Prefers ${h.toFixed(2)} mm` : ''; };
+const autoPreferences = (p?: ProfileRecord) => { const h = (p as ProcessRecord | undefined)?.preferredHeight; return h ? (getLocale() === 'ja' ? `推奨積層ピッチ ${h.toFixed(2)} mm` : `Prefers ${h.toFixed(2)} mm`) : ''; };
 
 function PrinterValuesEditor({filament, side, profileName, onClose}: {filament: string; side: PrinterSide; profileName: string; onClose?(): void}) {
+  const ja = useLocale() === 'ja';
   const scope = filamentScope(filament), snap = useMachine(scope), tuning = usePrinterTuning(filament, side);
   const sidePrinter = useStore((st) => st.records.printers.find((p) => p.id === side.printer));
   const saving = snap.value === 'saving';
-  return <DetailPane label={`Edit ${profileName} for ${side.label}`} error={snap.value === 'failed' ? snap.context.error : null}
+  return <DetailPane label={ja ? `${side.label} 用の ${profileName} を編集` : `Edit ${profileName} for ${side.label}`} error={snap.value === 'failed' ? snap.context.error : null}
     identity={<span className="pf-editor-name"><strong>{profileName}</strong></span>}
-    summary={<div className="pf-editor-summary">Values for {side.label}</div>}
-    controls={<>{tuning.dirty && <><button type="button" className="btn primary" disabled={saving} onClick={tuning.save}>{saving ? 'Saving…' : `Save for ${side.label}`}</button>
-      <button type="button" className="btn" disabled={saving} onClick={() => {tuning.revert(); scope.send({type: 'DISMISS'});}}>Revert</button></>}
-      <button type="button" className="btn" disabled={saving || tuning.dirty} title={tuning.dirty ? 'Save or revert first' : undefined} onClick={() => scope.send({type: 'BACK', dirty: tuning.dirty})}>Back to {profileName}</button>
-      {onClose && <button type="button" className="icon-btn pf-editor-close" aria-label="Close" onClick={onClose}><Glyph name="close" size={14}/></button>}</>}>
+    summary={<div className="pf-editor-summary">{ja ? `${side.label} 用の値` : `Values for ${side.label}`}</div>}
+    controls={<>{tuning.dirty && <><button type="button" className="btn primary" disabled={saving} onClick={tuning.save}>{saving ? (ja ? '保存中…' : 'Saving…') : (ja ? `${side.label} 用に保存` : `Save for ${side.label}`)}</button>
+      <button type="button" className="btn" disabled={saving} onClick={() => {tuning.revert(); scope.send({type: 'DISMISS'});}}>{ja ? '元に戻す' : 'Revert'}</button></>}
+      <button type="button" className="btn" disabled={saving || tuning.dirty} title={tuning.dirty ? (ja ? '先に保存または元に戻してください' : 'Save or revert first') : undefined} onClick={() => scope.send({type: 'BACK', dirty: tuning.dirty})}>{ja ? `${profileName} に戻る` : `Back to ${profileName}`}</button>
+      {onClose && <button type="button" className="icon-btn pf-editor-close" aria-label={ja ? '閉じる' : 'Close'} onClick={onClose}><Glyph name="close" size={14}/></button>}</>}>
     {tuning.ready ? <div className="pf-editor-fields" aria-busy={saving}><OverrideList key={`${side.printer}#${side.extruder}`} tab="filament" printer={sidePrinter} value={tuning.rows} defaults={tuning.defaults} fixed={tuning.fixed} allow={isCalibrationKey} readOnly={saving} onChange={tuning.setRows}/></div>
-      : <div className="pf-editor-summary" role="status">Loading {side.label}'s values…</div>}
+      : <div className="pf-editor-summary" role="status">{ja ? `${side.label} の値を読み込み中…` : `Loading ${side.label}'s values…`}</div>}
   </DetailPane>;
 }

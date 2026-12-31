@@ -15,7 +15,7 @@ import { undo, undoable } from './history';
 import type { PaintKind, Painting } from '../plater/paint';
 import type { Spot } from '../plater/testPiece';
 import type { EngineWarning } from '../engine-warnings';
-import { NOTICES, noticeText, type NoticeCode, type NoticeKind, type NoticeParams } from '../notice-codes';
+import { NOTICES, noticeStep, noticeText, type NoticeCode, type NoticeKind, type NoticeParams } from '../notice-codes';
 import { type ProjectProfileReferences, type ProfileRecovery } from '../profiles/ownership';
 import { planPrinterSwitch } from '../profiles/material-library';
 import { findProfile,profileKey } from '../profiles/identity';
@@ -519,7 +519,7 @@ export function toast<C extends NoticeCode>(code: C, ...[params, options]: Notic
   recordNotice(msg, notice.kind);
   if (notice.interrupt || notice.kind === 'error' || notice.kind === 'warning' || action?.label === 'Undo')
     setState({ toast: msg, toastSeq: getState().toastSeq + 1, toastAction: action && { ...action, msg },
-      toastMs: options?.ms ?? notice.ms ?? (action || notice.kind === 'error' ? 8000 : 3500), toastKind: notice.kind, toastStep: notice.step ?? null });
+      toastMs: options?.ms ?? notice.ms ?? (action || notice.kind === 'error' ? 8000 : 3500), toastKind: notice.kind, toastStep: noticeStep(code) });
 }
 
 function editName(patch: object): string {

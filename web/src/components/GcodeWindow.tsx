@@ -1,3 +1,4 @@
+import { getLocale, useLocale } from '../i18n';
 import { appUrl } from '../app-url';
 import { useEffect, useState } from 'react';
 import { Glyph } from './Glyph';
@@ -17,7 +18,7 @@ async function text(blob: Blob): Promise<string> {
   if (head[0] !== 0x50 || head[1] !== 0x4b) return blob.text();
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()), { filter: (f) => /^Metadata\/plate_\d+\.gcode$/.test(f.name) });
   const name = Object.keys(files).sort()[0];
-  if (!name) throw new Error('No plate G-code was found inside the package.');
+  if (!name) throw new Error(getLocale() === 'ja' ? 'パッケージ内にプレートのG-codeが見つかりませんでした。' : 'No plate G-code was found inside the package.');
   return new TextDecoder().decode(files[name]);
 }
 
@@ -55,6 +56,7 @@ function jobReader(id: string): Reader {
 }
 
 export function GcodeWindow({ line, file, onLine, onClose }: { line: number; file?: File | null; onLine(line: number): void; onClose(): void }) {
+  const ja = useLocale() === 'ja';
   const [at, setAt] = useState(line);
   useEffect(() => setAt(line), [line]);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -81,16 +83,16 @@ export function GcodeWindow({ line, file, onLine, onClose }: { line: number; fil
     <section className="gcode-window" aria-label="G-code">
       <header className="gcode-head">
         <span className="gcode-title">G-code</span>
-        {shown && line > 0 && <span className="gcode-at">Line {line.toLocaleString()}</span>}
-        <button type="button" className="icon-btn gcode-close" aria-label="Close G-code" onClick={onClose}><Glyph name="close" size={14} /></button>
+        {shown && line > 0 && <span className="gcode-at">{ja ? `${line.toLocaleString()} 行目` : `Line ${line.toLocaleString()}`}</span>}
+        <button type="button" className="icon-btn gcode-close" aria-label={ja ? 'G-codeを閉じる' : 'Close G-code'} onClick={onClose}><Glyph name="close" size={14} /></button>
       </header>
       {error ? (
         <div className="gcode-status" role="status">
-          <span>Oops! Couldn't load the G-code</span>
-          <button type="button" className="btn-ghost" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+          <span>{ja ? 'G-codeを読み込めませんでした' : "Oops! Couldn't load the G-code"}</span>
+          <button type="button" className="btn-ghost" onClick={() => setAttempt((n) => n + 1)}>{ja ? '再試行' : 'Retry'}</button>
         </div>
       ) : !shown ? (
-        <div className="gcode-lines" role="status" aria-label="Loading G-code">{Array.from({ length: ROWS }, (_, k) => <div key={k} className="gcode-line"><span className="skel-line" /></div>)}</div>
+        <div className="gcode-lines" role="status" aria-label={ja ? 'G-codeを読み込み中' : 'Loading G-code'}>{Array.from({ length: ROWS }, (_, k) => <div key={k} className="gcode-line"><span className="skel-line" /></div>)}</div>
       ) : (
         <div className="gcode-lines" onWheel={(e) => { const middle = shown.first + (ROWS >> 1); if (e.deltaY) setAt(Math.max(1 + (ROWS >> 1), middle + Math.sign(e.deltaY) * 3)); }}>
           {shown.lines.map((l, k) => (

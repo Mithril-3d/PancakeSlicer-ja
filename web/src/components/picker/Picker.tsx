@@ -11,6 +11,7 @@ import { edgeOf, type Edge } from '../anchor';
 import { SlotChip } from '../SlotChip';
 import { joinParts } from '../../separator';
 import { InLayer } from '../PageLayer';
+import { useLocale } from '../../i18n';
 export interface PickerItem { id: string; label: string; child?: boolean;  muted?: boolean; sub?: string; meta?: string; facet?: string; search?: string; disabled?: boolean | string;
   image?: string | null; status?: { label: string; tone: 'online' | 'printing' | 'paused' | 'offline' | 'error' }; slots?: { n: number; colour: string }[] }
 export interface PickerGroup { id: string; title: string; items: PickerItem[]; filter?: boolean; allOnly?: boolean }
@@ -60,15 +61,16 @@ const PickerRow = memo(function PickerRow({ row, index, id, active, selected, pi
   onActive(index: number): void; onPick(row: PickerItem): void; onPin(row: PickerItem): void;
 }) {
   countRender('picker-row');
+  const ja = useLocale() === 'ja';
   const media = row.image !== undefined, [head, tail] = splitTail(row.label);
   return <div className={`pk-row ${active ? 'is-active' : ''}`} data-index={index} data-child={row.child || undefined}>
     <button id={`${id}-${index}`} type="button" role="option" tabIndex={active ? 0 : -1} aria-selected={selected} aria-disabled={!!row.disabled} className={`pk-option${row.muted ? ' is-muted' : ''}`} onFocus={() => onActive(index)} onPointerMove={(e) => { if (e.pointerType === 'mouse') onActive(index); }} data-full-text={joinParts([row.label, row.sub, row.meta])} onClick={() => onPick(row)}>
       {media && <PickerArt src={row.image ?? null}/>}
       <span className="pk-text"><span className="pk-label"><span className="pk-head">{head}</span>{tail && <span className="pk-tail">{tail}</span>}</span>{row.sub && <span className="pk-sub">{row.sub}</span>}{media && row.meta && <span className="pk-sub">{row.meta}</span>}{row.status && <span className="pk-status status-text" data-tone={row.status.tone}>{row.status.label}</span>}</span>
       {!media && row.meta && <span className="pk-meta">{row.meta}</span>}
-      {!!row.slots?.length && <span className="pk-slots" role="img" aria-label={`Also in slot ${row.slots.map(c => c.n).join(', ')}`}>{row.slots.map(c => <SlotChip key={c.n} n={c.n} colour={c.colour}/>)}</span>}
+      {!!row.slots?.length && <span className="pk-slots" role="img" aria-label={ja ? `スロット ${row.slots.map(c => c.n).join(', ')} でも使用` : `Also in slot ${row.slots.map(c => c.n).join(', ')}`}>{row.slots.map(c => <SlotChip key={c.n} n={c.n} colour={c.colour}/>)}</span>}
     </button>
-    <button type="button" className="pk-star" aria-label={`Favorite ${row.label}`} aria-pressed={pinned} onClick={() => onPin(row)}>{pinned ? '★' : '☆'}</button>
+    <button type="button" className="pk-star" aria-label={ja ? `${row.label} をお気に入り` : `Favorite ${row.label}`} aria-pressed={pinned} onClick={() => onPin(row)}>{pinned ? '★' : '☆'}</button>
   </div>;
 });
 type TabRows = { tab: string; rows: PickerItem[]; heads: Map<number, string> };
@@ -78,8 +80,10 @@ const PickerTab = memo(function PickerTab({ t, on, active, id, value, pinned, em
 }) {
   return <div className="pk-tab" data-off={on ? undefined : ''}>{t.rows.map((row, i) => <Fragment key={`${i}:${row.id}`}>{t.heads.has(i) && <div className="pk-group" role="presentation">{t.heads.get(i)}</div>}<PickerRow row={row} index={i} id={`${id}-${t.tab}`} active={on && active === i} selected={value === row.id} pinned={pinned.has(row.id)} onActive={onActive} onPick={onPick} onPin={onPin} /></Fragment>)}{!t.rows.length && <div className="pk-empty">{empty}</div>}</div>;
 });
-export function Picker({ label, value, groups, sections = false, onPick, facetHeads = false, memory = `orca.parity.${label}`, footer = [], className = '', triggerProps, empty = 'No profiles', children }: Props) {
+export function Picker({ label, value, groups, sections = false, onPick, facetHeads = false, memory = `orca.parity.${label}`, footer = [], className = '', triggerProps, empty, children }: Props) {
   countRender('picker');
+  const ja = useLocale() === 'ja';
+  const emptyText = empty ?? (ja ? 'プロファイルがありません' : 'No profiles');
   const triggerEl = useRef<HTMLButtonElement | null>(null), [edge, setEdge] = useState<Edge>({ align: 'start' });
   const [open, setOpen] = useState(false), [primed, setPrimed] = useState(false), [rail, setRail] = useState(''), [active, setActive] = useState(0);
   const savedPins = usePreference(`${memory}.pins`);
@@ -90,7 +94,7 @@ export function Picker({ label, value, groups, sections = false, onPick, facetHe
   const pool = useMemo(() => live ? groups().map(g => ({...g, items:g.items.filter(item => !item.disabled)})).filter((g) => g.items.length) : [], [live, groups]);
   const pinnedSet = useMemo(() => new Set(pins), [pins]);
   const tabbed = useMemo(() => pool.filter(g => !g.allOnly), [pool]);
-  const rails = useMemo<RailTab[]>(() => sections ? [{id: 'all', title: 'All'}, ...(tabbed.every(g => !g.title) ? [] : tabbed.map(g => ({id: g.id, title: g.title})))] : [...(pool.some(g => g.items.some(r => pinnedSet.has(r.id))) ? [{id:'pins',title:'Favorites'}] : []), {id:'all',title:'All profiles'}, ...pool.map(({id,title}) => ({id,title}))], [sections, pinnedSet, pool, tabbed]);
+  const rails = useMemo<RailTab[]>(() => sections ? [{id: 'all', title: ja ? 'すべて' : 'All'}, ...(tabbed.every(g => !g.title) ? [] : tabbed.map(g => ({id: g.id, title: g.title})))] : [...(pool.some(g => g.items.some(r => pinnedSet.has(r.id))) ? [{id:'pins',title: ja ? 'お気に入り' : 'Favorites'}] : []), {id:'all',title: ja ? 'すべてのプロファイル' : 'All profiles'}, ...pool.map(({id,title}) => ({id,title}))], [sections, pinnedSet, pool, tabbed, ja]);
   useRowFill(railRef, open && rails.map(r => r.id).join('|'));
   const activeRail = rails.some(r => r.id === rail) ? rail : 'all';
   const all = useMemo(() => [...new Map(pool.filter(g => !g.filter).flatMap((g) => g.items).map((item) => [item.id, item])).values()], [pool]);
@@ -99,12 +103,12 @@ export function Picker({ label, value, groups, sections = false, onPick, facetHe
     const g = r.id === 'all' ? undefined : tabbed.find(t => t.id === r.id), favourites = (g ? g.items : all).filter(x => pinnedSet.has(x.id));
     const rest = (items: PickerItem[]) => items.filter(x => !pinnedSet.has(x.id));
     const byFacet = (items: PickerItem[]) => { const at = new Map<string, PickerItem[]>(); for (const x of items) at.set(x.facet ?? '', [...at.get(x.facet ?? '') ?? [], x.sub === x.facet ? {...x, sub: undefined} : x]); return [...at].map(([title, rows]) => ({title, items: rows})); };
-    const secs = [{title: 'Favorites', items: favourites}, ...(g ? (facetHeads ? byFacet(rest(g.items)) : [{title: g.title, items: rest(g.items)}])
+    const secs = [{title: ja ? 'お気に入り' : 'Favorites', items: favourites}, ...(g ? (facetHeads ? byFacet(rest(g.items)) : [{title: g.title, items: rest(g.items)}])
       : [...pool.filter(x => !x.filter && !x.allOnly), ...pool.filter(x => x.allOnly)].map(x => ({title: x.title, items: rest(x.items)})))].filter(x => x.items.length);
     const at = new Map<number, string>(); let i = 0;
     if (!g || facetHeads || secs.length > 1) for (const sec of secs) { at.set(i, sec.title); i += sec.items.length; }
     return {tab: r.id, rows: secs.flatMap(sec => sec.items), heads: at};
-  }), [rails, sections, facetHeads, tabbed, pinnedSet, all, pool]);
+  }), [rails, sections, facetHeads, tabbed, pinnedSet, all, pool, ja]);
   const rows = useMemo(() => tabs.find(t => t.tab === activeRail)?.rows ?? [], [tabs, activeRail]);
   const fill = useRef(0);
   useLayoutEffect(() => {
@@ -173,8 +177,8 @@ export function Picker({ label, value, groups, sections = false, onPick, facetHe
       }
     }}>
       <div ref={body} className="pk-body">
-        <PickerRail tabs={rails} active={activeRail} hover label={`${label} groups`} list={list} railRef={railRef} onChange={changeRail} />
-        <div className="pk-list" role="listbox" aria-label={label} ref={list}>{tabs.map(t => <PickerTab key={t.tab} t={t} on={t.tab === activeRail} active={t.tab === activeRail ? active : -1} id={id} value={value} pinned={pinnedSet} empty={empty} onActive={setActive} onPick={pick} onPin={pin} />)}</div>
+        <PickerRail tabs={rails} active={activeRail} hover label={ja ? `${label}グループ` : `${label} groups`} list={list} railRef={railRef} onChange={changeRail} />
+        <div className="pk-list" role="listbox" aria-label={label} ref={list}>{tabs.map(t => <PickerTab key={t.tab} t={t} on={t.tab === activeRail} active={t.tab === activeRail ? active : -1} id={id} value={value} pinned={pinnedSet} empty={emptyText} onActive={setActive} onPick={pick} onPin={pin} />)}</div>
       </div>
       <div className="pk-foot">{footer.map(a => <button type="button" className="btn" key={a.label} onClick={() => { if (!a.keep) setOpen(false); a.run(); }}>{a.label}</button>)}</div>
     </Popover.Content></InLayer>

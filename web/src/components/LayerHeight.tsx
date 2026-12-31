@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n';
 import { Check } from './Check';
 import { Range } from './Range';
 import { More } from './kit';
@@ -40,6 +41,7 @@ function setCursor(next: typeof cursor) {
 const useLayerObject = () => useStore((s) => (s.gizmo === 'layers' ? s.objects.find((o) => o.id === s.selected?.object) : undefined));
 
 export function LayerHeightPanel() {
+  const ja = useLocale() === 'ja';
   const o = useLayerObject();
   const [quality, setQuality] = useState(0.5);
   const [radius, setRadius] = useState(5);
@@ -47,43 +49,44 @@ export function LayerHeightPanel() {
   if (!o) return null;
   const adaptive = () => {
     const s = getState(), p = layerParams(s, o), g = o.geometry;
-    undoable('Variable layer height - Adaptive', () => setProfile(o.id, adaptiveProfile(p, g.attributes.position.array, g.index?.array ?? null, instanceMatrix(o, o.instances[0]), quality)));
+    undoable(ja ? '可変レイヤー高さ - 自動調整' : 'Variable layer height - Adaptive', () => setProfile(o.id, adaptiveProfile(p, g.attributes.position.array, g.index?.array ?? null, instanceMatrix(o, o.instances[0]), quality)));
   };
   const smooth = () => {
     const s = getState(), p = layerParams(s, o);
-    undoable('Variable layer height - Smooth all', () => setProfile(o.id, smoothProfile(layerProfileOf(s, o, p), p, radius, keepMin)));
+    undoable(ja ? '可変レイヤー高さ - 全体をスムーズ化' : 'Variable layer height - Smooth all', () => setProfile(o.id, smoothProfile(layerProfileOf(s, o, p), p, radius, keepMin)));
   };
   return (
     <div className="manip-panel">
-      <div className="manip-title">Variable layer height</div>
+      <div className="manip-title">{ja ? '可変レイヤー高さ' : 'Variable layer height'}</div>
       <div className="manip-grid" style={{ gridTemplateColumns: 'auto auto auto' }}>
-        <span>Quality / Speed</span>
+        <span>{ja ? '品質 / 速度' : 'Quality / Speed'}</span>
         <Range min={0} max={1} step={0.05} value={quality} onValueChange={(next) => setQuality(next)} />
         <span>{quality.toFixed(2)}</span>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn" onClick={adaptive}>Adaptive</button>
-        <button className="btn" onClick={smooth}>Smooth</button>
+        <button className="btn" onClick={adaptive}>{ja ? '自動調整' : 'Adaptive'}</button>
+        <button className="btn" onClick={smooth}>{ja ? 'スムーズ' : 'Smooth'}</button>
       </div>
       <More id="layer-height">
         <div className="manip-grid" style={{ gridTemplateColumns: 'auto auto auto' }}>
-          <span>Radius</span>
+          <span>{ja ? '半径' : 'Radius'}</span>
           <Range min={1} max={10} step={1} value={radius} onValueChange={(next) => setRadius(next)} />
           <span>{radius}</span>
-          <span>Keep min</span>
+          <span>{ja ? '最小値を維持' : 'Keep min'}</span>
           <Check checked={keepMin} onCheckedChange={(next) => setKeepMin(next)} style={{ justifySelf: 'start' }} />
           <span />
         </div>
       </More>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button className="btn" disabled={!o.layerProfile} onClick={() => undoable('Variable layer height - Reset', () => setProfile(o.id, undefined))}>Reset</button>
-        <button className="btn primary" onClick={() => setState({ gizmo: 'none' })}>Done</button>
+        <button className="btn" disabled={!o.layerProfile} onClick={() => undoable(ja ? '可変レイヤー高さ - リセット' : 'Variable layer height - Reset', () => setProfile(o.id, undefined))}>{ja ? 'リセット' : 'Reset'}</button>
+        <button className="btn primary" onClick={() => setState({ gizmo: 'none' })}>{ja ? '完了' : 'Done'}</button>
       </div>
     </div>
   );
 }
 
 export function LayerHeightBar() {
+  const ja = useLocale() === 'ja';
   const o = useLayerObject();
   const s = useStore((st) => st);
   const ref = useRef<SVGSVGElement>(null);
@@ -107,7 +110,7 @@ export function LayerHeightBar() {
     ev.preventDefault();
     ref.current!.setPointerCapture(ev.pointerId);
     const action: EditAction = ev.shiftKey ? (ev.button === 2 ? 'smooth' : 'reduce') : ev.button === 2 ? 'increase' : 'decrease';
-    edit.current = { end: beginStep('Variable layer height - Manual edit'), timer: window.setInterval(apply, 300), z: zAt(ev.clientY), action };
+    edit.current = { end: beginStep(ja ? '可変レイヤー高さ - 手動編集' : 'Variable layer height - Manual edit'), timer: window.setInterval(apply, 300), z: zAt(ev.clientY), action };
     apply();
   };
   const up = () => {

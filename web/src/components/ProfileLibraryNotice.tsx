@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n';
 import { useEffect } from 'react';
 import { loadCatalog } from '../actions';
 import { getState, useStore } from '../state/store';
@@ -28,6 +29,7 @@ function conflictText(keys: string[], intents: readonly { change?: { base: Map<s
 const conflictNames = (keys: string[]) => [...new Set(keys.map((k) => (getRecord(getState().records, k) as { name?: string } | undefined)?.name ?? '').filter(Boolean))].join(', ');
 
 export function LibrarySaveStatus() {
+  const ja = useLocale() === 'ja';
   const { value, context } = useMachine(libraryWrites);
   if (value === 'idle') return null;
   const send = (type: 'RETRY' | 'REAPPLY' | 'DISCARD' | 'DISMISS') => () => libraryWrites.send({ type });
@@ -35,21 +37,23 @@ export function LibrarySaveStatus() {
   const what = [...new Set(context.inflight?.intents.map((i) => i.label) ?? [])].join(', ');
   const names = [...new Set([...context.inflight?.intents ?? [], ...context.queued].flatMap((i) => [...i.change?.next.entries() ?? []]
     .map(([key, next]) => (next as { name?: string } | undefined)?.name ?? (getRecord(getState().records, key) as { name?: string } | undefined)?.name ?? '')).filter(Boolean))];
-  const named = names.length ? ` ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}` : '';
+  const named = names.length ? (ja ? ` ${names.slice(0, 3).join('、')}${names.length > 3 ? ` ほか${names.length - 3}件` : ''}` : ` ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`) : '';
   const labels = new Set([...context.inflight?.intents ?? [], ...context.queued].map((i) => i.label));
   const one = labels.size === 1 ? [...labels][0] : '';
   const verb = ({ Remove: 'remove', Restore: 'restore', Import: 'import', Duplicate: 'duplicate', 'Add profile': 'add' } as Record<string, string>)[one] ?? 'save';
-  if (value === 'writing' || value === 'saved' || value === 'held') return <div className="library-save-status" data-library-save={value} role="status" aria-live="polite">{value === 'writing' ? 'Saving…' : value === 'held' ? 'Hang tight — saving as soon as your profiles finish loading…' : 'Saved'}</div>;
+  const verbJa = ({ Remove: '削除', Restore: '復元', Import: 'インポート', Duplicate: '複製', 'Add profile': '追加' } as Record<string, string>)[one] ?? '保存';
+  if (value === 'writing' || value === 'saved' || value === 'held') return <div className="library-save-status" data-library-save={value} role="status" aria-live="polite">{value === 'writing' ? (ja ? '保存中…' : 'Saving…') : value === 'held' ? (ja ? 'プロファイルの読み込み完了後に保存します…' : 'Hang tight — saving as soon as your profiles finish loading…') : (ja ? '保存済み' : 'Saved')}</div>;
   return <div className="profile-library-notice" data-library-save={value} role="alert">
-    {value === 'offline' && <div><strong>Couldn't {verb}{named}: can't reach the service right now. {verb === 'save' ? 'Your changes are kept and save' : `It is kept and goes through`} when it's back.</strong>{button('Retry', 'RETRY')}</div>}
-    {value === 'failed' && <div><strong>{context.plain ? context.error : `Oops! Couldn't ${verb}${named || (what ? ` (${what})` : '')}: ${context.error}`}</strong>
-      {context.inflight ? <>{button('Retry', 'RETRY')}{button('Discard', 'DISCARD')}</> : button('Dismiss', 'DISMISS')}</div>}
-    {value === 'conflicted' && <div><strong>Changed elsewhere: {conflictText(context.conflicts, context.inflight?.intents ?? []) || conflictNames(context.conflicts) || 'this profile'} (saved in another tab or device first).</strong>
-      {button('Reapply on latest', 'REAPPLY')}{button('Discard', 'DISCARD')}</div>}
+    {value === 'offline' && <div><strong>{ja ? `${named ? `${named.trim()} を` : ''}${verbJa}できませんでした: 現在サービスに接続できません。${verb === 'save' ? '変更は保持されており、復旧次第保存されます。' : '操作は保持されており、復旧次第実行されます。'}` : `Couldn't ${verb}${named}: can't reach the service right now. ${verb === 'save' ? 'Your changes are kept and save' : `It is kept and goes through`} when it's back.`}</strong>{button(ja ? '再試行' : 'Retry', 'RETRY')}</div>}
+    {value === 'failed' && <div><strong>{context.plain ? context.error : ja ? `${named ? `${named.trim()} を` : what ? `(${what}) を` : ''}${verbJa}できませんでした: ${context.error}` : `Oops! Couldn't ${verb}${named || (what ? ` (${what})` : '')}: ${context.error}`}</strong>
+      {context.inflight ? <>{button(ja ? '再試行' : 'Retry', 'RETRY')}{button(ja ? '破棄' : 'Discard', 'DISCARD')}</> : button(ja ? '閉じる' : 'Dismiss', 'DISMISS')}</div>}
+    {value === 'conflicted' && <div><strong>{ja ? `他の場所で変更されました: ${conflictText(context.conflicts, context.inflight?.intents ?? []) || conflictNames(context.conflicts) || 'このプロファイル'}（別のタブまたはデバイスで先に保存されました）。` : `Changed elsewhere: ${conflictText(context.conflicts, context.inflight?.intents ?? []) || conflictNames(context.conflicts) || 'this profile'} (saved in another tab or device first).`}</strong>
+      {button(ja ? '最新版に再適用' : 'Reapply on latest', 'REAPPLY')}{button(ja ? '破棄' : 'Discard', 'DISCARD')}</div>}
   </div>;
 }
 
 export function ProfileLibraryNotice() {
+  const ja = useLocale() === 'ja';
   const load = useStore(s => s.profileLibraryLoad);
   const error = load.state === 'failed' ? load.error : null;
   const notices = useStore(s => s.libraryHealth.notices);
@@ -57,9 +61,9 @@ export function ProfileLibraryNotice() {
   const said = notices.map((n) => <div key={n.code} className="profile-library-notice" role="alert" data-library-notice={n.code}><div><strong>{n.message}</strong></div></div>);
   if (!error) return <>{said}<LibrarySaveStatus/></>;
   if (error === CLIENT_OUTDATED) return <>{said}<div className="profile-library-notice" role="alert">
-    <div><strong>PancakeSlicer got an update!</strong><button type="button" className="btn" onClick={() => location.reload()}>Reload</button></div>
+    <div><strong>{ja ? 'PancakeSlicer が更新されました！' : 'PancakeSlicer got an update!'}</strong><button type="button" className="btn" onClick={() => location.reload()}>{ja ? '再読み込み' : 'Reload'}</button></div>
   </div></>;
   return <>{said}<div className="profile-library-notice" role="alert">
-    <div><strong>Oops! Couldn't read your profile library</strong><button type="button" className="btn" onClick={() => void loadCatalog()}>Retry</button></div>
+    <div><strong>{ja ? 'プロファイルライブラリを読み込めませんでした' : "Oops! Couldn't read your profile library"}</strong><button type="button" className="btn" onClick={() => void loadCatalog()}>{ja ? '再試行' : 'Retry'}</button></div>
   </div></>;
 }

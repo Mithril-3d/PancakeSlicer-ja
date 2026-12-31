@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getLocale, useLocale } from '../i18n';
 import { mutation, responseError } from '../api/access';
 
 function waitForIce(peer: RTCPeerConnection, signal: AbortSignal): Promise<void> {
@@ -25,6 +26,7 @@ function waitForIce(peer: RTCPeerConnection, signal: AbortSignal): Promise<void>
 
 const mdnsPlaceholder = '192.0.2.1';
 const UNREACHABLE = 'This browser has to be on the same network as the printer.', UNSUPPORTED = 'This browser can\'t play this camera\'s video.';
+const UNREACHABLE_JA = 'このブラウザーはプリンターと同じネットワーク上にある必要があります。', UNSUPPORTED_JA = 'このブラウザーではこのカメラの映像を再生できません。';
 
 function crealityOffer(sdp: string): string {
   return sdp.split('\r\n').map((line) => {
@@ -37,12 +39,16 @@ function crealityOffer(sdp: string): string {
 }
 
 export function WebRTCCamera({ url, onError, onRatio }: { url: string; onError(message: string): void; onRatio(ratio: number): void }) {
+  const ja = useLocale() === 'ja';
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
+    const isJa = getLocale() === 'ja';
+    const unreachable = isJa ? UNREACHABLE_JA : UNREACHABLE;
+    const unsupported = isJa ? UNSUPPORTED_JA : UNSUPPORTED;
     const element = video.current;
     if (!element) return;
     if (typeof RTCPeerConnection !== 'function') {
-      onError(UNSUPPORTED);
+      onError(unsupported);
       return;
     }
     const abort = new AbortController();
@@ -50,7 +56,7 @@ export function WebRTCCamera({ url, onError, onRatio }: { url: string; onError(m
     const fail = (message: string) => {
       if (!abort.signal.aborted) onError(message);
     };
-    const timeout = setTimeout(() => fail(UNREACHABLE), 20000);
+    const timeout = setTimeout(() => fail(unreachable), 20000);
     const loaded = () => clearTimeout(timeout);
     element.addEventListener('loadeddata', loaded, { once: true });
 
@@ -58,7 +64,7 @@ export function WebRTCCamera({ url, onError, onRatio }: { url: string; onError(m
       const connection = new RTCPeerConnection({ iceServers: [] });
       peer = connection;
       connection.addEventListener('connectionstatechange', () => {
-        if (connection.connectionState === 'failed') fail(UNREACHABLE);
+        if (connection.connectionState === 'failed') fail(unreachable);
       });
       connection.addEventListener('track', ({ track, streams }) => {
         if (track.kind !== 'video' || abort.signal.aborted) return;
@@ -67,7 +73,7 @@ export function WebRTCCamera({ url, onError, onRatio }: { url: string; onError(m
       });
       const transceiver = connection.addTransceiver('video', { direction: 'recvonly' });
       const codecs = RTCRtpReceiver.getCapabilities?.('video')?.codecs.filter((codec) => codec.mimeType.toLowerCase() === 'video/h264');
-      if (codecs && !codecs.length) throw new Error(UNSUPPORTED);
+      if (codecs && !codecs.length) throw new Error(unsupported);
       const codec = codecs?.find((entry) => entry.sdpFmtpLine?.includes('packetization-mode=1') && entry.sdpFmtpLine.includes('profile-level-id=42e01f'))
         ?? codecs?.find((entry) => entry.sdpFmtpLine?.includes('packetization-mode=1')) ?? codecs?.[0];
       if (codec) transceiver.setCodecPreferences?.([codec]);
@@ -81,7 +87,7 @@ export function WebRTCCamera({ url, onError, onRatio }: { url: string; onError(m
       const answer = await response.json() as RTCSessionDescriptionInit;
       if (!abort.signal.aborted) await connection.setRemoteDescription(answer);
     };
-    void start().catch((error: unknown) => fail(error instanceof Error ? error.message : 'Camera unavailable'));
+    void start().catch((error: unknown) => fail(error instanceof Error ? error.message : (isJa ? 'カメラを利用できません' : 'Camera unavailable')));
     return () => {
       abort.abort();
       clearTimeout(timeout);
@@ -90,7 +96,7 @@ export function WebRTCCamera({ url, onError, onRatio }: { url: string; onError(m
       element.srcObject = null;
     };
   }, [url, onError]);
-  return <video ref={video} autoPlay muted playsInline aria-label="Live printer camera" onResize={(event) => {
+  return <video ref={video} autoPlay muted playsInline aria-label={ja ? 'プリンターのライブカメラ' : 'Live printer camera'} onResize={(event) => {
     const { videoWidth, videoHeight } = event.currentTarget;
     if (videoWidth && videoHeight) onRatio(videoWidth / videoHeight);
   }}/>;

@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useT } from '../i18n';
+import { translateEngineError } from '../i18n/engine-errors.ja';
 import { createPortal } from 'react-dom';
 import { Glyph } from './Glyph';
 import { slice } from '../actions';
@@ -79,6 +80,7 @@ export function useNoticeLane(msg: ReactNode): Element | null {
 export function SliceFailed({ error, code, onClose }: { error: string; code: string; onClose(): void }) {
   const tr = useT();
   const { title, step, known } = sliceFailure(code);
+  const shownError = translateEngineError(error);
   const canRetry = useStore((s) => s.objects.length > 0);
   const [copied, setCopied] = useState(false);
   return (
@@ -87,12 +89,12 @@ export function SliceFailed({ error, code, onClose }: { error: string; code: str
         <Glyph name="close" size={14} />
       </button>
       <div className="notif-title">{title}</div>
-      <div className="notif-body">{known || error.length > 240 ? step ?? error : error}</div>
+      <div className="notif-body">{known || shownError.length > 240 ? step ?? shownError : shownError}</div>
       <div className="slice-failed-actions">
         {canRetry && <button type="button" className="btn-primary" onClick={() => void slice()}>{tr('Slice again')}</button>}
         <details>
           <summary>{tr('Details')}</summary>
-          <pre className="slice-failed-raw">{error}</pre>
+          <pre className="slice-failed-raw">{shownError}</pre>
           <button type="button" className="notif-link" onClick={() => setCopied(copyToClipboard(error))}>
             {tr(copied ? 'Copied' : 'Copy')}
           </button>

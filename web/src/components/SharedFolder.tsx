@@ -1,3 +1,4 @@
+import { getLocale, useLocale } from '../i18n';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
 import { promptDialog } from './Ask';
@@ -24,13 +25,17 @@ export const browseShare = (b: Omit<Browse, 'resolve'>) =>
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 const size = (n: number) => n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`;
-const folderProblem = (v: string) => !v.replace(/[ .]/g, '') ? 'Enter a name.'
-  : /[/\\]/.test(v) || v.startsWith('.') ? 'Names can\'t contain slashes or start with a dot.'
-  : ['@eaDir', '#recycle', '#snapshot'].includes(v) ? 'That name is reserved.'
-  : /\p{Cc}/u.test(v) ? 'Names can\'t contain control characters.'
-  : new TextEncoder().encode(v).length > 120 ? 'That name is too long.' : null;
+const folderProblem = (v: string) => {
+  const ja = getLocale() === 'ja';
+  return !v.replace(/[ .]/g, '') ? (ja ? '名前を入力してください。' : 'Enter a name.')
+    : /[/\\]/.test(v) || v.startsWith('.') ? (ja ? '名前にスラッシュを含めたり、ドットで始めたりすることはできません。' : "Names can't contain slashes or start with a dot.")
+    : ['@eaDir', '#recycle', '#snapshot'].includes(v) ? (ja ? 'その名前は予約されています。' : 'That name is reserved.')
+    : /\p{Cc}/u.test(v) ? (ja ? '名前に制御文字は使用できません。' : "Names can't contain control characters.")
+    : new TextEncoder().encode(v).length > 120 ? (ja ? '名前が長すぎます。' : 'That name is too long.') : null;
+};
 
 function SharedFolderDialog({ b }: { b: Browse }) {
+  const ja = useLocale() === 'ja';
   const [dir, setDir] = useState('');
   const [entries, setEntries] = useState<ShareEntry[] | null>(null);
   const [error, setError] = useState('');
@@ -52,8 +57,8 @@ function SharedFolderDialog({ b }: { b: Browse }) {
   const files = (entries ?? []).filter((e) => e.dir || fits(e.name));
   const ext = b.extensions[0];
   const saveName = name.trim() && !fits(name.trim()) ? `${name.trim()}${ext}` : name.trim();
-  const problem = b.save === undefined ? null : !saveName.slice(0, -ext.length).trim() ? 'Enter a name.'
-    : /[/\\]/.test(saveName) || saveName.startsWith('.') ? 'Names can\'t contain slashes or start with a dot.' : null;
+  const problem = b.save === undefined ? null : !saveName.slice(0, -ext.length).trim() ? (ja ? '名前を入力してください。' : 'Enter a name.')
+    : /[/\\]/.test(saveName) || saveName.startsWith('.') ? (ja ? '名前にスラッシュを含めたり、ドットで始めたりすることはできません。' : "Names can't contain slashes or start with a dot.") : null;
   const submit = () => {
     if (b.save !== undefined) {
       if (!problem && entries) done({ paths: [join(dir, saveName)], name: saveName, exists: entries.some((e) => !e.dir && e.name === saveName) });
@@ -66,7 +71,7 @@ function SharedFolderDialog({ b }: { b: Browse }) {
   };
   const parts = dir ? dir.split('/') : [];
   const newFolder = async () => {
-    const folder = await promptDialog('New folder', 'New folder', folderProblem, 'Create');
+    const folder = await promptDialog(ja ? '新しいフォルダー' : 'New folder', ja ? '新しいフォルダー' : 'New folder', folderProblem, ja ? '作成' : 'Create');
     if (!folder) return;
     try {
       await mutation(appUrl(`/api/share/folder?path=${encodeURIComponent(join(dir, folder))}`), { method: 'POST' }, false, undefined, undefined, true);
@@ -81,17 +86,17 @@ function SharedFolderDialog({ b }: { b: Browse }) {
         <ModalTitle title={b.title} onClose={() => done(null)} />
         <ModalBody>
           <div className="share-bar">
-            <nav className="share-crumbs" aria-label="Folder">
-              {['Shared folder', ...parts].map((p, i) => i === parts.length
+            <nav className="share-crumbs" aria-label={ja ? 'フォルダー' : 'Folder'}>
+              {[ja ? '共有フォルダー' : 'Shared folder', ...parts].map((p, i) => i === parts.length
                 ? <span key={i} aria-current="page">{p}</span>
                 : <span key={i}><button type="button" className="link" onClick={() => setDir(parts.slice(0, i).join('/'))}>{p}</button> /</span>)}
             </nav>
-            <button type="button" className="btn" disabled={!entries} onClick={() => void newFolder()}>New folder</button>
+            <button type="button" className="btn" disabled={!entries} onClick={() => void newFolder()}>{ja ? '新しいフォルダー' : 'New folder'}</button>
           </div>
           <div className="share-list" role="listbox" aria-label={b.title} aria-multiselectable={b.multiple || undefined}>
             {error ? <p className="modal-error" role="alert">{error}</p>
-              : !entries ? <p className="share-empty">Loading…</p>
-              : !files.length ? <p className="share-empty">This folder has no {b.extensions.map((x) => x.slice(1).toUpperCase()).join(', ')} files.</p>
+              : !entries ? <p className="share-empty">{ja ? '読み込み中…' : 'Loading…'}</p>
+              : !files.length ? <p className="share-empty">{ja ? `このフォルダーには ${b.extensions.map((x) => x.slice(1).toUpperCase()).join('、')} ファイルがありません。` : `This folder has no ${b.extensions.map((x) => x.slice(1).toUpperCase()).join(', ')} files.`}</p>
               : files.map((e) => (
                 <button key={e.name} type="button" role="option" aria-selected={picked.includes(e.name) || b.save !== undefined && e.name === saveName}
                   className="share-row" onClick={() => choose(e)}
@@ -101,12 +106,12 @@ function SharedFolderDialog({ b }: { b: Browse }) {
                 </button>
               ))}
           </div>
-          {b.save !== undefined && <label className="form-row"><span>File name</span>
-            <input className="text" aria-label="File name" aria-invalid={!!problem || undefined} value={name} onChange={(e) => setName(e.target.value)} data-autofocus /></label>}
+          {b.save !== undefined && <label className="form-row"><span>{ja ? 'ファイル名' : 'File name'}</span>
+            <input className="text" aria-label={ja ? 'ファイル名' : 'File name'} aria-invalid={!!problem || undefined} value={name} onChange={(e) => setName(e.target.value)} data-autofocus /></label>}
           {problem && name && <p className="ask-problem" role="alert">{problem}</p>}
         </ModalBody>
-        <ModalFooter lead={b.save === undefined && b.multiple ? `${picked.length} selected` : undefined}>
-          <button type="button" className="btn" onClick={() => done(null)}>Cancel</button>
+        <ModalFooter lead={b.save === undefined && b.multiple ? (ja ? `${picked.length} 件選択中` : `${picked.length} selected`) : undefined}>
+          <button type="button" className="btn" onClick={() => done(null)}>{ja ? 'キャンセル' : 'Cancel'}</button>
           <button type="submit" className="btn-primary" disabled={b.save !== undefined ? !!problem || !entries : !picked.length}>{b.action}</button>
         </ModalFooter>
       </form>

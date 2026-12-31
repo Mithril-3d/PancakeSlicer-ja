@@ -2,6 +2,7 @@ import { Check } from './Check';
 import { useState } from 'react';
 import { unzipSync } from 'fflate';
 import { importFiles } from '../actions';
+import { useLocale } from '../i18n';
 import { toast } from '../state/store';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
 import { pickFiles } from '../file-picker';
@@ -25,25 +26,26 @@ export function importZipArchive(open: (files: File[]) => void) {
 }
 
 export default function ArchiveDialog({ files, close }: { files: (File & { path?: string })[]; close(): void }) {
+  const ja = useLocale() === 'ja';
   const [checked, setChecked] = useState(() => files.map(() => true));
   const count = checked.filter(Boolean).length;
   return (
-    <Modal size="m" label="Import from archive" onClose={close}>
-      <ModalTitle title="Import from archive" onClose={close} />
+    <Modal size="m" label={ja ? 'アーカイブからインポート' : 'Import from archive'} onClose={close}>
+      <ModalTitle title={ja ? 'アーカイブからインポート' : 'Import from archive'} onClose={close} />
       <ModalBody>
         <div className="modal-pick">
           <div className="modal-pick-head">
-            <button type="button" className="link" onClick={() => setChecked(files.map(() => true))}>Select all</button>
-            <button type="button" className="link" onClick={() => setChecked(files.map(() => false))}>Clear</button>
+            <button type="button" className="link" onClick={() => setChecked(files.map(() => true))}>{ja ? 'すべて選択' : 'Select all'}</button>
+            <button type="button" className="link" onClick={() => setChecked(files.map(() => false))}>{ja ? '選択解除' : 'Clear'}</button>
           </div>
           <div className="modal-pick-list">{files.map((f, i) => (
             <label key={i} className="modal-check"><Check checked={checked[i]} onCheckedChange={(next) => setChecked(checked.map((c, j) => (j === i ? next : c)))} /><span data-full-text={f.path ?? f.name}>{f.path ?? f.name}</span></label>
           ))}</div>
         </div>
       </ModalBody>
-      <ModalFooter lead={`${count} of ${files.length}`}>
-        <button type="button" className="btn" onClick={close}>Cancel</button>
-        <button type="button" className="btn-primary" disabled={!count} onClick={() => { close(); void importFiles(files.filter((_, i) => checked[i])); }}>{count === 1 ? 'Import 1 file' : `Import ${count} files`}</button>
+      <ModalFooter lead={ja ? `${files.length} 件中 ${count} 件` : `${count} of ${files.length}`}>
+        <button type="button" className="btn" onClick={close}>{ja ? 'キャンセル' : 'Cancel'}</button>
+        <button type="button" className="btn-primary" disabled={!count} onClick={() => { close(); void importFiles(files.filter((_, i) => checked[i])); }}>{ja ? `${count} 件のファイルをインポート` : (count === 1 ? 'Import 1 file' : `Import ${count} files`)}</button>
       </ModalFooter>
     </Modal>
   );

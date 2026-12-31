@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getLocale, useLocale } from '../i18n';
 import { useAddSettingsRequest } from './add-settings-request';
 import type { Config, ConfigValue } from '../api/types';
 import objectKeys from '../object_options.json';
@@ -31,6 +32,7 @@ export interface ObjectOverrides extends ProfileFields { keys: Set<string>; mixe
 
 
 function overridesOf(s: State, project: Config): ObjectOverrides | null {
+  const ja = getLocale() === 'ja';
   const sel = s.selected, object = sel ? s.objects.find((o) => o.id === sel.object) : undefined;
   const single = (kind: 'part' | 'range', settings: Config, name: string, set: (k: string, v: ConfigValue) => void, remove: (keys: string[]) => void, target: ObjectOverrides['target']): ObjectOverrides => {
     const baseline = { ...project, ...object!.settings };
@@ -60,7 +62,7 @@ function overridesOf(s: State, project: Config): ObjectOverrides | null {
     if (distinct.length > 1) mixed[k] = distinct.slice(0, 3).map((v) => display(k, v)).join(', ') + (distinct.length > 3 ? ', …' : '');
   }
   return {
-    name: objects.length === 1 ? objectLabels(s.objects).get(objects[0].id)! : `${objects.length} objects`, keys: OBJECT_KEYS, mixed, target: { kind: 'objects', ids },
+    name: objects.length === 1 ? objectLabels(s.objects).get(objects[0].id)! : (ja ? `${objects.length} 個のオブジェクト` : `${objects.length} objects`), keys: OBJECT_KEYS, mixed, target: { kind: 'objects', ids },
     config, baseline: project, changes,
     set: (k, v) => undoable('Edit object settings', () => objects.forEach((o) => sameValue(k, v, project[k]) ? removeObjectOptions(o.id, [k]) : setObjectOption(o.id, k, v)), `objects:${ids}:${k}`),
     reset: (k) => undoable('Reset to project', () => objects.forEach((o) => removeObjectOptions(o.id, [k]))),
@@ -68,13 +70,15 @@ function overridesOf(s: State, project: Config): ObjectOverrides | null {
 }
 
 export function useObjectOverrides(): ObjectOverrides | null {
+  const locale = useLocale();
   const objects = useStore((s) => s.objects), selected = useStore((s) => s.selected);
   const project = useStore((s) => effectiveConfig(s, 'process'));
   const answer = { state: useStore((s) => selectionValues(s, 'process').state), error: useStore((s) => selectionValues(s, 'process').error) };
-  return useMemo(() => { const o = overridesOf(getState(), project); return o && { ...o, state: answer.state, error: answer.error }; }, [objects, selected, project, answer.state, answer.error]);
+  return useMemo(() => { const o = overridesOf(getState(), project); return o && { ...o, state: answer.state, error: answer.error }; }, [locale, objects, selected, project, answer.state, answer.error]);
 }
 
 export function RangeEditor({ objectId, range }: { objectId: number; range: LayerRange }) {
+  const ja = useLocale() === 'ja';
   const object = useStore((s) => s.objects.find((o) => o.id === objectId));
   const field = (label: string, value: number, commit: (v: number) => boolean) => (
     <label className="form-row">
@@ -86,12 +90,12 @@ export function RangeEditor({ objectId, range }: { objectId: number; range: Laye
   );
   return (
     <div className="range-editor">
-      {field('Min Z (mm)', range.z[0], (v) => editRange(objectId, range.id, { z: [v, range.z[1]] }))}
-      {field('Max Z (mm)', range.z[1], (v) => editRange(objectId, range.id, { z: [range.z[0], v] }))}
-      {field('Layer height (mm)', range.layer_height, (v) => editRange(objectId, range.id, { layer_height: v }))}
+      {field(ja ? '最小 Z (mm)' : 'Min Z (mm)', range.z[0], (v) => editRange(objectId, range.id, { z: [v, range.z[1]] }))}
+      {field(ja ? '最大 Z (mm)' : 'Max Z (mm)', range.z[1], (v) => editRange(objectId, range.id, { z: [range.z[0], v] }))}
+      {field(ja ? '積層ピッチ (mm)' : 'Layer height (mm)', range.layer_height, (v) => editRange(objectId, range.id, { layer_height: v }))}
       <span className="range-tools">
-        <button type="button" className="btn" disabled={!object || !canAddAfter(object, range.id)} onClick={() => addRangeAfter(objectId, range.id)}>Add range</button>
-        <button type="button" className="btn-ghost" onClick={() => deleteRange(objectId, range.id)}>Delete range</button>
+        <button type="button" className="btn" disabled={!object || !canAddAfter(object, range.id)} onClick={() => addRangeAfter(objectId, range.id)}>{ja ? '範囲を追加' : 'Add range'}</button>
+        <button type="button" className="btn-ghost" onClick={() => deleteRange(objectId, range.id)}>{ja ? '範囲を削除' : 'Delete range'}</button>
       </span>
     </div>
   );
@@ -99,22 +103,24 @@ export function RangeEditor({ objectId, range }: { objectId: number; range: Laye
 
 
 export default function ObjectSettings() {
+  const ja = useLocale() === 'ja';
   const overrides = useObjectOverrides();
   const [open, setOpen] = useState(false);
   useAddSettingsRequest(!!overrides, (mode) => setOpen((o) => mode === 'open' || !o));
   if (!overrides) return null;
   const keys = Object.keys(overrides.changes).filter((k) => OPTIONS[k]);
-  return <section className="ol-settings" aria-label={`${overrides.name} settings`}>
+  return <section className="ol-settings" aria-label={ja ? `${overrides.name} の設定` : `${overrides.name} settings`}>
     <header className="ol-settings-head"><span className="ol-settings-name">{overrides.name}</span>
-      <button type="button" className="icon-btn rail-act" aria-label={`Add settings to ${overrides.name}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}><Glyph name="plus" size={14}/></button></header>
+      <button type="button" className="icon-btn rail-act" aria-label={ja ? `${overrides.name} に設定を追加` : `Add settings to ${overrides.name}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}><Glyph name="plus" size={14}/></button></header>
     {overrides.target.kind === 'range' && <RangeEditor objectId={overrides.target.object} range={overrides.target.range} />}
     {keys.map((k) => k === STRESS_FILE ? <StressFile key={k} config={overrides.config} onSet={overrides.set}/> : k === LOADS ? <LoadsRow key={k}/> : <Field key={k} optKey={k} type="process" value={overrides.config[k]} systemValue={overrides.baseline[k]} dirty
-      onSet={overrides.set} onReset={overrides.reset} mixed={overrides.mixed[k]} resetTitle="Project"/>)}
+      onSet={overrides.set} onReset={overrides.reset} mixed={overrides.mixed[k]} resetTitle={ja ? 'プロジェクト' : 'Project'}/>)}
     {open && <ObjectSettingsPanel overrides={overrides} onClose={() => setOpen(false)}/>}
   </section>;
 }
 
 function ObjectSettingsPanel({ overrides, onClose }: { overrides: ObjectOverrides; onClose(): void }) {
+  const ja = useLocale() === 'ja';
   const n = Object.keys(overrides.changes).filter((k) => OPTIONS[k]).length;
   const card = document.querySelector<HTMLElement>('.objects-panel'), panel = useRef<HTMLElement>(null);
   const [box, setBox] = useState<{ width: number; maxHeight: number }>();
@@ -137,9 +143,9 @@ function ObjectSettingsPanel({ overrides, onClose }: { overrides: ObjectOverride
     return () => document.removeEventListener('keydown', key);
   }, [onClose]);
   if (!card) return null;
-  return createPortal(<section ref={panel} tabIndex={-1} className="object-settings-panel" role="dialog" aria-label={`${overrides.name} settings`} style={box}>
-    <header className="object-settings-head"><h2>{overrides.name}{n > 0 && <span className="object-settings-count">{n} change{n === 1 ? '' : 's'}</span>}</h2>
-      <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Glyph name="close" size={14}/></button></header>
+  return createPortal(<section ref={panel} tabIndex={-1} className="object-settings-panel" role="dialog" aria-label={ja ? `${overrides.name} の設定` : `${overrides.name} settings`} style={box}>
+    <header className="object-settings-head"><h2>{overrides.name}{n > 0 && <span className="object-settings-count">{ja ? `${n} 件の変更` : `${n} change${n === 1 ? '' : 's'}`}</span>}</h2>
+      <button type="button" className="icon-btn" aria-label={ja ? '閉じる' : 'Close'} onClick={onClose}><Glyph name="close" size={14}/></button></header>
     <div className="pf-full-editor object-settings-body"><SettingsTab type="process" overrides={overrides} hidePreset/></div>
   </section>, card);
 }

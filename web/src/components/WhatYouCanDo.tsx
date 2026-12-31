@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocale } from '../i18n';
 import { Modal, ModalTitle } from './Modal';
 import { whatItems as items } from './what-you-can-do-page';
 import './what-you-can-do.css';
 
 export default function WhatYouCanDo({ close }: { close(): void }) {
+  const ja = useLocale() === 'ja';
   const [i, setI] = useState(0);
   const it = items[i];
   useEffect(() => { if (!it) close(); }, [it, close]);
@@ -12,8 +14,8 @@ export default function WhatYouCanDo({ close }: { close(): void }) {
   useEffect(() => { if (rail.current?.contains(document.activeElement)) rail.current.querySelector<HTMLElement>('.active')?.focus(); }, [i]);
   if (!it) return null;
   return (
-    <Modal size="xl" className="wycd-dialog" label="What you can do" onClose={close} backdropClose>
-      <ModalTitle title="What you can do" onClose={close} />
+    <Modal size="xl" className="wycd-dialog" label={ja ? 'できること' : 'What you can do'} onClose={close} backdropClose>
+      <ModalTitle title={ja ? 'できること' : 'What you can do'} onClose={close} />
       <div className="wycd" onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); go(i + 1); }
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); go(i - 1); }
@@ -34,9 +36,9 @@ export default function WhatYouCanDo({ close }: { close(): void }) {
           </div>
           <p>{it.text.replace(/`/g, '')}</p>
           <div className="wycd-nav">
-            <button type="button" className="btn-ghost" onClick={() => go(i - 1)} aria-label="Previous">←</button>
+            <button type="button" className="btn-ghost" onClick={() => go(i - 1)} aria-label={ja ? '前へ' : 'Previous'}>←</button>
             <span className="num">{i + 1} / {items.length}</span>
-            <button type="button" className="btn-ghost" onClick={() => go(i + 1)} aria-label="Next">→</button>
+            <button type="button" className="btn-ghost" onClick={() => go(i + 1)} aria-label={ja ? '次へ' : 'Next'}>→</button>
           </div>
         </section>
       </div>

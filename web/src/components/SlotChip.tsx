@@ -6,6 +6,7 @@ import { getState, useStore, type State } from '../state/store';
 import './menu.css';
 import { slotFilaments } from '../profiles/slots';
 import { InLayer } from './PageLayer';
+import { getLocale, useLocale } from '../i18n';
 
 export const inkOn = (hex: string) => {
   const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex);
@@ -17,8 +18,12 @@ export function SlotChip({ n, colour }: { n: number; colour: string }) {
   return <span className="slot-chip" aria-hidden data-ink={inkOn(colour)} style={{ backgroundColor: colour }}>{n}</span>;
 }
 
-export const slotsOf = (s: State) => slotFilaments(s).map((id, i) => ({ n: i + 1, colour: filamentColor(s, i + 1), name: profileInfo(s, 'filament', id).name || 'Unknown filament' }));
+export const slotsOf = (s: State) => {
+  const ja = getLocale() === 'ja';
+  return slotFilaments(s).map((id, i) => ({ n: i + 1, colour: filamentColor(s, i + 1), name: profileInfo(s, 'filament', id).name || (ja ? '不明なフィラメント' : 'Unknown filament') }));
+};
 export function useSlots() {
+  useLocale();
   useStore((s) => s.records);
   useStore((s) => JSON.stringify(slotFilaments(s).map((_, i) => reportedTray(s, i) ?? null)));
   return slotsOf(getState());
@@ -32,6 +37,7 @@ export function SlotPicker({ value, onChange, label, disabled = false, inherit, 
   inherit?: number;
   painted?: number[];
 }) {
+  const ja = useLocale() === 'ja';
   const slots = useSlots();
   const shown = value || inherit || 1, colour = slots[shown - 1]?.colour ?? '#808080';
   const paints = painted.filter((n) => n !== shown);
@@ -39,19 +45,19 @@ export function SlotPicker({ value, onChange, label, disabled = false, inherit, 
   const chip = paints.length ? <span className="slot-split" aria-hidden>{parts.map((n) => { const c = slots[n - 1]?.colour ?? '#808080';
     return <span key={n} data-ink={inkOn(c)} style={{ backgroundColor: c }}>{n}</span>; })}</span>
     : <SlotChip n={shown} colour={colour} />;
-  const named = `${label}: slot ${shown}${paints.length ? `, painted ${paints.join(', ')}` : ''}`;
+  const named = ja ? `${label}: スロット ${shown}${paints.length ? `、ペイント ${paints.join(', ')}` : ''}` : `${label}: slot ${shown}${paints.length ? `, painted ${paints.join(', ')}` : ''}`;
   if (slots.length < 2 && !inherit) return <span className="slot-pick" role="img" aria-label={named}>{chip}</span>;
   return (
     <Menu.Root>
       <Menu.Trigger asChild disabled={disabled}>
-        <button type="button" className="slot-pick" data-follows={value === 0 && inherit ? '' : undefined} aria-label={`${named}${value === 0 && inherit ? ' (the object’s)' : ''}`}
+        <button type="button" className="slot-pick" data-follows={value === 0 && inherit ? '' : undefined} aria-label={`${named}${value === 0 && inherit ? (ja ? '（オブジェクトの設定）' : ' (the object’s)') : ''}`}
           onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{chip}</button>
       </Menu.Trigger>
       <InLayer portal={Menu.Portal}>
         <Menu.Content className="orca-menu slot-menu" data-menu-family="orca" align="end" sideOffset={4} collisionPadding={8} onClick={(e) => e.stopPropagation()}>
           {inherit !== undefined && (
             <Menu.Item className="menu-item" data-current={value === 0 ? '' : undefined} onSelect={() => onChange(0)}>
-              <SlotChip n={inherit} colour={slots[inherit - 1]?.colour ?? '#808080'} /><span className="orca-menu-label">Object’s filament</span>
+              <SlotChip n={inherit} colour={slots[inherit - 1]?.colour ?? '#808080'} /><span className="orca-menu-label">{ja ? 'オブジェクトのフィラメント' : 'Object’s filament'}</span>
             </Menu.Item>
           )}
           {slots.map((slot) => (

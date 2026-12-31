@@ -19,6 +19,7 @@ import { Dropdown } from '../components/Dropdown';
 import { materialRank } from '../profiles/Pickers';
 import './setup.css';
 import { Sep } from '../separator';
+import { useLocale } from '../i18n';
 
 const send = setup.send;
 const VENDOR_NAMES: Record<string, string> = { BBL: 'Bambu Lab' };
@@ -34,15 +35,16 @@ const selectedPrinter = (s: State) => { const r = recordOf(s, 'machine', s.print
 
 const STEPS = ['printer', 'profiles', 'connect', 'filaments'] as const;
 function Frame({ step, children, foot, title }: { step: string; children: ReactNode; foot?: ReactNode; title?: string }) {
+  const ja = useLocale() === 'ja';
   const at = STEPS.indexOf(step as (typeof STEPS)[number]);
   return (
-    <div className="setup" role="dialog" aria-modal="true" aria-label="Setup">
+    <div className="setup" role="dialog" aria-modal="true" aria-label={ja ? 'セットアップ' : 'Setup'}>
       <div className={`setup-panel${step === 'welcome' ? ' setup-panel-welcome' : ''}`}>
         <header className="setup-head">
           <img src={appUrl('/logo.svg')} width={24} height={24} alt="" />
           {title && <h1 className="setup-title">{title}</h1>}
-          {at >= 0 && <div className="setup-dots" aria-label={`Step ${at + 1} of ${STEPS.length}`}>{STEPS.map((s, i) => <span key={s} className={i <= at ? 'on' : ''} />)}</div>}
-          <button type="button" className="icon-btn setup-close" aria-label="Close setup" onClick={() => send({ type: 'CLOSE' })}><Glyph name="close" /></button>
+          {at >= 0 && <div className="setup-dots" aria-label={ja ? `ステップ ${at + 1} / ${STEPS.length}` : `Step ${at + 1} of ${STEPS.length}`}>{STEPS.map((s, i) => <span key={s} className={i <= at ? 'on' : ''} />)}</div>}
+          <button type="button" className="icon-btn setup-close" aria-label={ja ? 'セットアップを閉じる' : 'Close setup'} onClick={() => send({ type: 'CLOSE' })}><Glyph name="close" /></button>
         </header>
         <div className="setup-body">{children}</div>
         {foot && <footer className="setup-foot">{foot}</footer>}
@@ -50,26 +52,32 @@ function Frame({ step, children, foot, title }: { step: string; children: ReactN
     </div>
   );
 }
-const Back = () => <button type="button" className="btn-ghost" onClick={() => send({ type: 'BACK' })}>Back</button>;
-const Next = ({ disabled, label = 'Next', onClick }: { disabled?: boolean; label?: string; onClick?(): void }) =>
-  <button type="button" className="btn-primary" disabled={disabled} onClick={onClick ?? (() => send({ type: 'NEXT' }))}>{label}</button>;
+const Back = () => {
+  const ja = useLocale() === 'ja';
+  return <button type="button" className="btn-ghost" onClick={() => send({ type: 'BACK' })}>{ja ? '戻る' : 'Back'}</button>;
+};
+const Next = ({ disabled, label, onClick }: { disabled?: boolean; label?: string; onClick?(): void }) => {
+  const ja = useLocale() === 'ja';
+  return <button type="button" className="btn-primary" disabled={disabled} onClick={onClick ?? (() => send({ type: 'NEXT' }))}>{label ?? (ja ? '次へ' : 'Next')}</button>;
+};
 
 function Welcome() {
+  const ja = useLocale() === 'ja';
   const ready = useStore((s) => !!selectedPrinter(s));
   const idle = ready && !TOUR_PAGES;
   useEffect(() => { if (idle) send({ type: 'CLOSE' }); }, [idle]);
   if (idle) return null;
   return ready
-    ? <Frame step="welcome" title="Want a quick 1-minute tour?">
+    ? <Frame step="welcome" title={ja ? '1分間のクイックツアーを見ますか？' : 'Want a quick 1-minute tour?'}>
       <div className="setup-welcome">
-        <p>Take a quick look at what makes PancakeSlicer special: smooth curved tops, dynamic profiles, and projects that remember every version!</p>
-        <div className="setup-welcome-actions"><button type="button" className="btn-ghost" onClick={() => send({ type: 'CLOSE' })}>Not now</button><Next label="Start tour" /></div>
+        <p>{ja ? '滑らかな曲面トップ、動的プロファイル、バージョン履歴を記憶するプロジェクトなど、PancakeSlicer の特長を簡単にご紹介します！' : 'Take a quick look at what makes PancakeSlicer special: smooth curved tops, dynamic profiles, and projects that remember every version!'}</p>
+        <div className="setup-welcome-actions"><button type="button" className="btn-ghost" onClick={() => send({ type: 'CLOSE' })}>{ja ? 'あとで' : 'Not now'}</button><Next label={ja ? 'ツアーを開始' : 'Start tour'} /></div>
       </div>
     </Frame>
-    : <Frame step="welcome" title="Welcome to PancakeSlicer!">
+    : <Frame step="welcome" title={ja ? 'PancakeSlicer へようこそ！' : 'Welcome to PancakeSlicer!'}>
       <div className="setup-welcome">
-        <p>Let's pick your printer and filaments—it only takes about a minute!</p>
-        <div className="setup-welcome-actions">{TOUR_PAGES > 0 && <button type="button" className="btn-ghost" onClick={() => send({ type: 'NEXT' })}>Show me around</button>}<Next label="Set up printer" onClick={() => send({ type: 'SKIP' })} /></div>
+        <p>{ja ? 'プリンターとフィラメントを選びましょう。1分ほどで完了します！' : "Let's pick your printer and filaments—it only takes about a minute!"}</p>
+        <div className="setup-welcome-actions">{TOUR_PAGES > 0 && <button type="button" className="btn-ghost" onClick={() => send({ type: 'NEXT' })}>{ja ? '機能を見る' : 'Show me around'}</button>}<Next label={ja ? 'プリンターを設定' : 'Set up printer'} onClick={() => send({ type: 'SKIP' })} /></div>
       </div>
     </Frame>;
 }
@@ -82,9 +90,10 @@ function Shot({ src, caption }: { src: string; caption: string }) {
   </figure>;
 }
 function Tour({ page }: { page: number }) {
+  const ja = useLocale() === 'ja';
   const t = TOUR[page];
   if (!t) return null;
-  return <Frame step="tour" foot={<><Back /><button type="button" className="btn-ghost" onClick={() => send({ type: 'SKIP' })}>Skip</button><span className="setup-grow" />
+  return <Frame step="tour" foot={<><Back /><button type="button" className="btn-ghost" onClick={() => send({ type: 'SKIP' })}>{ja ? 'スキップ' : 'Skip'}</button><span className="setup-grow" />
     <span className="setup-count">{page + 1}/{TOUR_PAGES}</span><Next /></>}>
     <div className="setup-tour">
       <div className="setup-tour-art">{t.shots.map(([src, caption]) => <Shot key={src} src={src} caption={caption} />)}</div>
@@ -94,6 +103,7 @@ function Tour({ page }: { page: number }) {
 }
 
 function Printer() {
+  const ja = useLocale() === 'ja';
   const [models, setModels] = useState<PrinterModel[] | null>(() => { const c = loadedPrinterVendors(); return c ? toModels(c) : null; });
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => { if (!models) void printerCatalog().then((v) => setModels(toModels(v)), (e) => setFailed(e instanceof Error ? e.message : String(e))); }, []);
@@ -118,45 +128,47 @@ function Printer() {
   const next = () => { if (model) { choices = { ...choices, model, nozzles }; send({ type: 'NEXT' }); } };
   return <Frame step="printer" foot={<><Back /><span className="setup-grow" />{failed && <span className="setup-test bad">{failed}</span>}
     {model && <span className="setup-count">{model.model}<Sep/>{nozzles.join(', ')} mm</span>}<Next disabled={!model || !nozzles.length} onClick={next} /></>}>
-    <h2>Your printer</h2>
-    <input className="text setup-search" type="search" placeholder="Search printers" aria-label="Search printers" value={search} onChange={(e) => setSearch(e.target.value)} />
+    <h2>{ja ? '使用するプリンター' : 'Your printer'}</h2>
+    <input className="text setup-search" type="search" placeholder={ja ? 'プリンターを検索' : 'Search printers'} aria-label={ja ? 'プリンターを検索' : 'Search printers'} value={search} onChange={(e) => setSearch(e.target.value)} />
     <div className="setup-printer">
-      {!q && <div className="setup-brands" role="tablist" aria-label="Brand">{vendors.map(([id, name]) =>
+      {!q && <div className="setup-brands" role="tablist" aria-label={ja ? 'ブランド' : 'Brand'}>{vendors.map(([id, name]) =>
         <button key={id} type="button" role="tab" aria-selected={id === vendor} className="setup-brand" onClick={() => setVendor(id)}>{name}</button>)}</div>}
-      <div className="setup-models">{!models && !failed && <span className="setup-count">Loading printers…</span>}{shown.map((m, i) => (
+      <div className="setup-models">{!models && !failed && <span className="setup-count">{ja ? 'プリンターを読み込み中…' : 'Loading printers…'}</span>}{shown.map((m, i) => (
         <button key={m.id} type="button" className="setup-model" aria-pressed={model?.id === m.id} onClick={() => pick(m)}>
           {m.cover ? <img src={m.cover} alt="" loading={i < FIRST_SCREEN ? 'eager' : 'lazy'} onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} /> : <span className="setup-model-blank" />}
           <span>{q ? `${m.vendorName} ` : ''}{m.model}</span>
         </button>
       ))}</div>
     </div>
-    {model && model.nozzles.length > 0 && <div className="setup-row"><span className="setup-k">Nozzle</span><div className="setup-chips" role="group" aria-label="Nozzle">{model.nozzles.map((n) =>
+    {model && model.nozzles.length > 0 && <div className="setup-row"><span className="setup-k">{ja ? 'ノズル' : 'Nozzle'}</span><div className="setup-chips" role="group" aria-label={ja ? 'ノズル' : 'Nozzle'}>{model.nozzles.map((n) =>
       <label key={n} className="modal-check"><Check checked={nozzles.includes(n)} onCheckedChange={() => toggle(n)} />{n} mm</label>)}</div></div>}
   </Frame>;
 }
 
 function Profiles() {
+  const ja = useLocale() === 'ja';
   const { data, error } = usePrintMasters(true);
   const rows = data ?? [];
   const [on, setOn] = useState<Set<string> | null>(choices.profiles);
   const picked = on ?? new Set(rows.map((m) => m.id));
   const flip = (k: string) => setOn(() => { const n = new Set(picked); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const next = () => { choices = { ...choices, profiles: picked }; send({ type: 'NEXT' }); };
-  return <Frame step="profiles" foot={<><Back /><span className="setup-grow" />{error && <span className="setup-test bad">{error}</span>}<span className="setup-count">{picked.size} selected</span><Next disabled={!picked.size} onClick={next} /></>}>
-    <h2>Print profiles</h2>
-    <div className="setup-list">{!data && !error && <span className="setup-count">Loading print profiles…</span>}{rows.map((m) => (
+  return <Frame step="profiles" foot={<><Back /><span className="setup-grow" />{error && <span className="setup-test bad">{error}</span>}<span className="setup-count">{ja ? `${picked.size} 件選択中` : `${picked.size} selected`}</span><Next disabled={!picked.size} onClick={next} /></>}>
+    <h2>{ja ? '印刷プロファイル' : 'Print profiles'}</h2>
+    <div className="setup-list">{!data && !error && <span className="setup-count">{ja ? '印刷プロファイルを読み込み中…' : 'Loading print profiles…'}</span>}{rows.map((m) => (
       <label key={m.id} className="setup-check"><input type="checkbox" checked={picked.has(m.id)} onChange={() => flip(m.id)} /><span>{m.name}</span></label>))}</div>
   </Frame>;
 }
 
 const KINDS: [ConnectionKind, string][] = [['bambu-lan', 'Bambu LAN'], ['moonraker', 'Moonraker'], ['octoprint', 'OctoPrint'], ['flashforge', 'Flashforge'], ['creality', 'Creality LAN']];
 function Connect() {
+  const ja = useLocale() === 'ja';
   const [edit, setEdit] = useState<ConnectionEdit>(choices.connection ?? { kind: 'bambu-lan', name: 'Printer' });
   const [test, setTest] = useState<ConnectionTest | 'testing' | null>(null);
   const [found, setFound] = useState<Discovered[] | 'looking' | string | null>(null);
   const discover = async () => {
     setFound('looking');
-    try { const r = await discoverPrinters(); setFound(r.printers.length ? r.printers : 'We didn\'t spot any printers on your network yet'); }
+    try { const r = await discoverPrinters(); setFound(r.printers.length ? r.printers : (ja ? 'ネットワーク上にプリンターが見つかりませんでした' : 'We didn\'t spot any printers on your network yet')); }
     catch (e) { setFound(e instanceof Error ? e.message : String(e)); }
   };
   const use = (d: Discovered) => { setEdit((e) => ({ ...e, kind: d.kind, name: d.name ?? e.name, host: d.host, url: d.url, serial: d.serial, model: d.model })); setTest(null); };
@@ -166,25 +178,25 @@ function Connect() {
   const runTest = async () => { setTest('testing'); try { setTest(await testConnection('', edit)); } catch (e) { setTest({ ok: false, stage: 'error', message: e instanceof Error ? e.message : String(e) }); } };
   const filled = edit.kind === 'bambu-lan' ? !!(edit.host && edit.serial && edit.access_code) : edit.kind === 'flashforge' || edit.kind === 'creality' ? !!edit.host : !!edit.url;
   const next = () => { choices = { ...choices, connection: filled ? edit : null }; send({ type: 'NEXT' }); };
-  return <Frame step="connect" foot={<><Back /><button type="button" className="btn-ghost" onClick={() => { choices = { ...choices, connection: null }; send({ type: 'SKIP' }); }}>Skip</button><span className="setup-grow" /><Next disabled={!filled} onClick={next} /></>}>
-    <h2>Connect your printer</h2>
+  return <Frame step="connect" foot={<><Back /><button type="button" className="btn-ghost" onClick={() => { choices = { ...choices, connection: null }; send({ type: 'SKIP' }); }}>{ja ? 'スキップ' : 'Skip'}</button><span className="setup-grow" /><Next disabled={!filled} onClick={next} /></>}>
+    <h2>{ja ? 'プリンターに接続' : 'Connect your printer'}</h2>
     <div className="setup-row">
-      <button type="button" className="btn" disabled={found === 'looking'} onClick={() => void discover()}>{found === 'looking' ? 'Looking…' : 'Find printers'}</button>
+      <button type="button" className="btn" disabled={found === 'looking'} onClick={() => void discover()}>{found === 'looking' ? (ja ? '検索中…' : 'Looking…') : (ja ? 'プリンターを検索' : 'Find printers')}</button>
       {typeof found === 'string' && found !== 'looking' && <span className="setup-count">{found}</span>}
     </div>
     {Array.isArray(found) && <div className="setup-found">{found.map((d, i) => (
       <button key={`${d.host ?? d.url}-${i}`} type="button" className="setup-chip" aria-pressed={!!d.host && d.host === edit.host || !!d.url && d.url === edit.url} onClick={() => use(d)}>
         {d.name ?? d.model ?? d.host ?? d.url} <span className="setup-n">{d.host ?? d.url}</span></button>))}</div>}
-    <label className="setup-field setup-kind"><span className="setup-k">Connection</span><Dropdown className="combo" aria-label="Connection" value={edit.kind} onValueChange={(next) => set({ kind: next as ConnectionKind })} options={KINDS.map(([k, l]) => ({ value: k, label: l }))} /></label>
+    <label className="setup-field setup-kind"><span className="setup-k">{ja ? '接続方式' : 'Connection'}</span><Dropdown className="combo" aria-label={ja ? '接続方式' : 'Connection'} value={edit.kind} onValueChange={(next) => set({ kind: next as ConnectionKind })} options={KINDS.map(([k, l]) => ({ value: k, label: l }))} /></label>
     <div className="setup-form">
-      {edit.kind === 'bambu-lan' ? <>{field('host', 'IP address')}{field('serial', 'Serial number')}{field('access_code', 'Access code', 'password')}</>
-        : edit.kind === 'flashforge' ? <>{field('host', 'IP address')}{field('serial', 'Serial number (optional)')}{field('access_code', 'Check code (optional)', 'password')}</>
-        : edit.kind === 'creality' ? field('host', 'IP address')
-        : <>{field('url', 'Address')}{edit.kind === 'octoprint' && field('key', 'API key', 'password')}</>}
+      {edit.kind === 'bambu-lan' ? <>{field('host', ja ? 'IPアドレス' : 'IP address')}{field('serial', ja ? 'シリアル番号' : 'Serial number')}{field('access_code', ja ? 'アクセスコード' : 'Access code', 'password')}</>
+        : edit.kind === 'flashforge' ? <>{field('host', ja ? 'IPアドレス' : 'IP address')}{field('serial', ja ? 'シリアル番号（任意）' : 'Serial number (optional)')}{field('access_code', ja ? 'チェックコード（任意）' : 'Check code (optional)', 'password')}</>
+        : edit.kind === 'creality' ? field('host', ja ? 'IPアドレス' : 'IP address')
+        : <>{field('url', ja ? 'アドレス' : 'Address')}{edit.kind === 'octoprint' && field('key', ja ? 'APIキー' : 'API key', 'password')}</>}
     </div>
     <div className="setup-row">
-      <button type="button" className="btn" disabled={!filled || test === 'testing'} onClick={() => void runTest()}>{test === 'testing' ? 'Testing…' : 'Test'}</button>
-      {test && test !== 'testing' && <span className={`setup-test ${test.ok ? 'ok' : 'bad'}`} role="status">{test.ok ? <>Connected{test.model && <><Sep/>{test.model}</>}</> : test.message}</span>}
+      <button type="button" className="btn" disabled={!filled || test === 'testing'} onClick={() => void runTest()}>{test === 'testing' ? (ja ? 'テスト中…' : 'Testing…') : (ja ? 'テスト' : 'Test')}</button>
+      {test && test !== 'testing' && <span className={`setup-test ${test.ok ? 'ok' : 'bad'}`} role="status">{test.ok ? <>{ja ? '接続完了' : 'Connected'}{test.model && <><Sep/>{test.model}</>}</> : test.message}</span>}
     </div>
   </Frame>;
 }
@@ -195,6 +207,7 @@ const savedFilamentKey = (id: string) => `saved:${id}`;
 const baseMaterial = (m: string) => { const b = m.toUpperCase().split(/[-+ ]/)[0].replace(/\d+$/, ''); return b || m; };
 const text = (value: unknown) => String(Array.isArray(value) ? value[0] ?? '' : value ?? '');
 function Filaments({ error }: { error: string | null }) {
+  const ja = useLocale() === 'ja';
   const model = choices.model;
   const { data, error: readError } = useCatalog('filament', !!model);
   const saved = useStore((s) => s.records.filaments);
@@ -249,24 +262,24 @@ function Filaments({ error }: { error: string | null }) {
   };
   const active = brands.length + materials.length;
   const item = (r: FilamentRow) => <label key={r.key} className="setup-check"><Check checked={chosen.has(r.key)} onCheckedChange={(v) => setMany([r.key], v)} /><span>{r.name}</span><span className="setup-n">{r.material}</span></label>;
-  return <Frame step="filaments" foot={<><Back /><span className="setup-grow" />{(error ?? readError) && <span className="setup-test bad">{error ?? readError}</span>}<span className="setup-count">{selected.length} selected</span><Next disabled={!selected.length} onClick={apply} /></>}>
-    <h2>Your filaments</h2>
+  return <Frame step="filaments" foot={<><Back /><span className="setup-grow" />{(error ?? readError) && <span className="setup-test bad">{error ?? readError}</span>}<span className="setup-count">{ja ? `${selected.length} 件選択中` : `${selected.length} selected`}</span><Next disabled={!selected.length} onClick={apply} /></>}>
+    <h2>{ja ? '使用するフィラメント' : 'Your filaments'}</h2>
     <div className={`setup-filaments${filtersOpen ? ' filters-open' : ''}`}>
-      <aside className="facets setup-facets" aria-label="Filters">
+      <aside className="facets setup-facets" aria-label={ja ? 'フィルター' : 'Filters'}>
         <FacetsHead active={active} onClear={() => { setBrands([]); setMaterials([]); }} />
-        <FacetGroup label="Brand" options={brandOptions} value={brands} onChange={setBrands} />
-        <FacetGroup label="Material" options={materialOptions} value={materials} onChange={setMaterials} />
-        <button type="button" className="btn setup-show" onClick={() => { setFiltersOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('.setup-filters-btn')?.focus()); }}>Show {shown.length}</button>
+        <FacetGroup label={ja ? 'ブランド' : 'Brand'} options={brandOptions} value={brands} onChange={setBrands} />
+        <FacetGroup label={ja ? '素材' : 'Material'} options={materialOptions} value={materials} onChange={setMaterials} />
+        <button type="button" className="btn setup-show" onClick={() => { setFiltersOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>('.setup-filters-btn')?.focus()); }}>{ja ? `${shown.length} 件表示` : `Show ${shown.length}`}</button>
       </aside>
-      <section className="setup-results" aria-label="Filaments">
+      <section className="setup-results" aria-label={ja ? 'フィラメント' : 'Filaments'}>
         <div className="setup-results-tools">
-          <button type="button" className="btn setup-filters-btn" onClick={() => setFiltersOpen(true)}><Glyph name="filter" />{active ? `Filters (${active})` : 'Filters'}</button>
-          <input className="text setup-search" type="search" placeholder="Search filaments" aria-label="Search filaments" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <button type="button" className="btn setup-filters-btn" onClick={() => setFiltersOpen(true)}><Glyph name="filter" />{active ? (ja ? `フィルター (${active})` : `Filters (${active})`) : (ja ? 'フィルター' : 'Filters')}</button>
+          <input className="text setup-search" type="search" placeholder={ja ? 'フィラメントを検索' : 'Search filaments'} aria-label={ja ? 'フィラメントを検索' : 'Search filaments'} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <label className="setup-check setup-all"><Check checked={picked === 0 ? false : picked === shown.length ? true : 'indeterminate'} disabled={!shown.length}
-          onCheckedChange={() => setMany(shown.map((r) => r.key), picked < shown.length)} /><span>Select all shown</span><span className="setup-n">{shown.length}</span></label>
+          onCheckedChange={() => setMany(shown.map((r) => r.key), picked < shown.length)} /><span>{ja ? '表示中をすべて選択' : 'Select all shown'}</span><span className="setup-n">{shown.length}</span></label>
         <div className="setup-grid">{shown.map(item)}
-          {!shown.length && <span className="setup-count">{data ? 'No filaments match' : 'Loading filaments…'}</span>}</div>
+          {!shown.length && <span className="setup-count">{data ? (ja ? '一致するフィラメントがありません' : 'No filaments match') : (ja ? 'フィラメントを読み込み中…' : 'Loading filaments…')}</span>}</div>
       </section>
     </div>
   </Frame>;
@@ -295,13 +308,15 @@ async function applyChoices() {
 }
 
 function Done() {
+  const ja = useLocale() === 'ja';
   const finish = () => { savePreferences({ 'orca.setup': '1' }); setState({ tab: 'prepare' }); send({ type: 'CLOSE' }); };
-  return <Frame step="done" foot={<><Back /><span className="setup-grow" /><Next label="Start printing" onClick={finish} /></>}>
-    <div className="setup-hero"><img src={appUrl('/logo.svg')} width={96} height={96} alt="" /><h1>Ready</h1></div>
+  return <Frame step="done" foot={<><Back /><span className="setup-grow" /><Next label={ja ? '印刷を開始' : 'Start printing'} onClick={finish} /></>}>
+    <div className="setup-hero"><img src={appUrl('/logo.svg')} width={96} height={96} alt="" /><h1>{ja ? '準備完了' : 'Ready'}</h1></div>
   </Frame>;
 }
 
 export default function Setup() {
+  const ja = useLocale() === 'ja';
   const { value, context } = useSetup();
   useEffect(() => {
     if (value === 'closed') return;
@@ -343,7 +358,7 @@ export default function Setup() {
     case 'profiles': return <Profiles />;
     case 'connect': return <Connect />;
     case 'filaments': return <Filaments error={context.error} />;
-    case 'applying': return <Frame step="filaments" foot={<span className="setup-count">Setting up…</span>}><div className="setup-hero"><span className="setup-spin" /></div></Frame>;
+    case 'applying': return <Frame step="filaments" foot={<span className="setup-count">{ja ? 'セットアップ中…' : 'Setting up…'}</span>}><div className="setup-hero"><span className="setup-spin" /></div></Frame>;
     case 'done': return <Done />;
   }
 }

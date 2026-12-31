@@ -1,10 +1,12 @@
 import { useEffect, useRef, type ReactNode, type PointerEvent } from 'react';
 import { setSettingsSheet, setSettingsSnap, useOverlayRail, usePhoneSheet, useSettingsSnap, type SettingsSnap } from '../workspace-sheet';
 import { Glyph } from './Glyph';
+import { useLocale } from '../i18n';
 
 const snaps: SettingsSnap[] = ['peek', 'full'];
 
 export default function WorkspaceRail({ children }: { children: ReactNode }) {
+  const ja = useLocale() === 'ja';
   const overlay = useOverlayRail(), phone = usePhoneSheet(), snap = useSettingsSnap();
   const open = overlay && snap !== 'peek', modal = open && (!phone || snap === 'full');
   const panel = useRef<HTMLDivElement>(null), launch = useRef<HTMLButtonElement>(null), handle = useRef<HTMLButtonElement>(null);
@@ -62,10 +64,10 @@ export default function WorkspaceRail({ children }: { children: ReactNode }) {
   };
 
   return <>
-    {overlay && !phone && !open && <button ref={launch} type="button" className="icon-btn canvas-chip workspace-settings-launch" aria-label="Settings" aria-controls="workspace-settings" aria-expanded={false} onClick={() => setSettingsSheet(true)}><Glyph name="rail" /></button>}
+    {overlay && !phone && !open && <button ref={launch} type="button" className="icon-btn canvas-chip workspace-settings-launch" aria-label={ja ? '設定' : 'Settings'} aria-controls="workspace-settings" aria-expanded={false} onClick={() => setSettingsSheet(true)}><Glyph name="rail" /></button>}
     {modal && <div className="workspace-scrim" aria-hidden onClick={close} />}
     <div ref={panel} id="workspace-settings" className="workspace-rail" data-overlay={overlay} data-phone={phone} data-open={open} data-snap={snap}
-      role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} aria-label={overlay ? 'Settings' : undefined}
+      role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} aria-label={overlay ? (ja ? '設定' : 'Settings') : undefined}
       onKeyDown={event => {
         if (open && event.key === 'Escape' && !event.defaultPrevented && !(event.target as Element).closest('[role=menu],[role=listbox]') && (!modal || (event.target as Element).closest('[role=dialog]') === panel.current)) {
           event.preventDefault(); event.stopPropagation(); close();
@@ -78,7 +80,7 @@ export default function WorkspaceRail({ children }: { children: ReactNode }) {
         }
       }}>
       {overlay && <header className="workspace-sheet-heading">
-        <button ref={handle} type="button" className="workspace-sheet-handle" aria-label={phone ? `Settings, ${snap} height` : 'Settings'} aria-expanded={open} aria-controls="workspace-settings-body"
+        <button ref={handle} type="button" className="workspace-sheet-handle" aria-label={phone ? (ja ? `設定（${snap === 'peek' ? '最小' : '最大'}）` : `Settings, ${snap} height`) : (ja ? '設定' : 'Settings')} aria-expanded={open} aria-controls="workspace-settings-body"
           onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
           onClick={event => {
             if (event.detail !== 0 && suppressClick.current) { suppressClick.current = false; return; }
@@ -87,8 +89,8 @@ export default function WorkspaceRail({ children }: { children: ReactNode }) {
           onKeyDown={event => {
             const direction = ['ArrowUp', 'ArrowRight'].includes(event.key) ? 1 : ['ArrowDown', 'ArrowLeft'].includes(event.key) ? -1 : 0;
             if (phone && direction) { event.preventDefault(); setSettingsSnap(snaps[Math.max(0, Math.min(snaps.length - 1, snaps.indexOf(snap) + direction))]); }
-          }}><span className="workspace-sheet-grip" /><strong>Settings</strong><span className="workspace-sheet-caret" /></button>
-        {open && <button type="button" className="btn workspace-sheet-done" onClick={close}>Done</button>}
+          }}><span className="workspace-sheet-grip" /><strong>{ja ? '設定' : 'Settings'}</strong><span className="workspace-sheet-caret" /></button>
+        {open && <button type="button" className="btn workspace-sheet-done" onClick={close}>{ja ? '完了' : 'Done'}</button>}
       </header>}
       <div id="workspace-settings-body" className="workspace-settings-body" inert={overlay && !open} aria-hidden={overlay && !open || undefined}>{children}</div>
     </div>

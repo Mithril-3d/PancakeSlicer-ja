@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { getLocale, useLocale } from '../i18n';
 import { distanceComponents, featureText, fmt, measure, measureRows, transformFeature } from '../plater/measure';
 import { measureState, setMeasure, subscribeMeasure } from '../plater/measureState';
 import { instanceMatrix } from '../plater/geometry';
@@ -8,8 +9,22 @@ import { IconButton } from './Icon';
 import { copyToClipboard } from '../clipboard';
 import { lengthDigits, useUnits } from '../units';
 
+const ROW_JA: Record<string, string> = {
+  Distance: '距離',
+  'Perpendicular distance': '垂直距離',
+  'Direct distance': '直線距離',
+  'Center distance': '中心間距離',
+  'Min distance': '最小距離',
+  Angle: '角度',
+  Radius: '半径',
+  Diameter: '直径',
+  Area: '面積',
+  Length: '長さ',
+};
+
 async function editToScale(current: number) {
-  const text = await promptDialog('Edit to scale', fmt(current));
+  const ja = getLocale() === 'ja';
+  const text = await promptDialog(ja ? '寸法から拡大縮小' : 'Edit to scale', fmt(current));
   const value = Number(text);
   const s = getState(), sel = s.selected, o = s.objects.find((x) => x.id === sel?.object);
   const inst = o?.instances.find((i) => i.id === sel?.instance);
@@ -25,6 +40,7 @@ async function editToScale(current: number) {
 const FIRST = '#40bfbf', SECOND = '#bf40bf', ORCA = '#009688', AXES = ['#ff3c5b', '#64c818', '#2f88e9'];
 
 export default function MeasurePanel() {
+  const ja = useLocale() === 'ja';
   useUnits();
   const { first, second } = useSyncExternalStore(subscribeMeasure, measureState);
   const m = first && second ? measure(first, second) : null;
@@ -32,27 +48,30 @@ export default function MeasurePanel() {
   const copy = (label: string, value: string) => void copyToClipboard(`${label}: ${value}`);
   return (
     <div className="manip-panel">
-      <div className="manip-title">Measure</div>
+      <div className="manip-title">{ja ? '計測' : 'Measure'}</div>
       <div className="manip-grid" style={{ gridTemplateColumns: 'auto 1fr auto' }}>
-        <span style={{ color: FIRST }}>Selection 1</span>
+        <span style={{ color: FIRST }}>{ja ? '選択 1' : 'Selection 1'}</span>
         <span style={{ color: FIRST }}>{featureText(first)}</span>
-        {first ? <IconButton icon="revert_btn" size={14} title="Reset" onClick={() => setMeasure({ ...measureState(), first: second, second: undefined })} /> : <span />}
-        <span style={{ color: SECOND }}>Selection 2</span>
+        {first ? <IconButton icon="revert_btn" size={14} title={ja ? 'リセット' : 'Reset'} onClick={() => setMeasure({ ...measureState(), first: second, second: undefined })} /> : <span />}
+        <span style={{ color: SECOND }}>{ja ? '選択 2' : 'Selection 2'}</span>
         <span style={{ color: SECOND }}>{featureText(second)}</span>
-        {first && second ? <IconButton icon="revert_btn" size={14} title="Reset" onClick={() => setMeasure({ ...measureState(), second: undefined })} /> : <span />}
-        {m && measureRows(m).map(([label, value]) => [
-          <span key={`${label}l`} style={{ color: ORCA }}>{label}</span>,
-          <span key={`${label}v`}>{value}</span>,
-          <span key={`${label}c`} style={{ display: 'flex', gap: 2 }}>
-            {/^(Distance|Perpendicular distance|Direct distance)$/.test(label) && getState().selected && !getState().selected?.all && (
-              <IconButton icon="edit" size={14} title="Edit to scale" onClick={() => void editToScale(parseFloat(value))} />
-            )}
-            <IconButton icon="copy_menu" size={14} title="Copy to clipboard" onClick={() => copy(label, value)} />
-          </span>,
-        ])}
+        {first && second ? <IconButton icon="revert_btn" size={14} title={ja ? 'リセット' : 'Reset'} onClick={() => setMeasure({ ...measureState(), second: undefined })} /> : <span />}
+        {m && measureRows(m).map(([label, value]) => {
+          const shown = ja ? ROW_JA[label] ?? label : label;
+          return [
+            <span key={`${label}l`} style={{ color: ORCA }}>{shown}</span>,
+            <span key={`${label}v`}>{value}</span>,
+            <span key={`${label}c`} style={{ display: 'flex', gap: 2 }}>
+              {/^(Distance|Perpendicular distance|Direct distance)$/.test(label) && getState().selected && !getState().selected?.all && (
+                <IconButton icon="edit" size={14} title={ja ? '寸法から拡大縮小' : 'Edit to scale'} onClick={() => void editToScale(parseFloat(value))} />
+              )}
+              <IconButton icon="copy_menu" size={14} title={ja ? 'クリップボードにコピー' : 'Copy to clipboard'} onClick={() => copy(shown, value)} />
+            </span>,
+          ];
+        })}
         {xyz && (['X', 'Y', 'Z'] as const).map((a, k) => [
           <span key={`${a}l`} style={{ color: AXES[k] }}>{a}:</span>,
-          <input key={`${a}v`} className="text num manip-num" aria-label={`Distance ${a}`} value={lengthDigits(xyz.getComponent(k), 2)} disabled readOnly />,
+          <input key={`${a}v`} className="text num manip-num" aria-label={ja ? `${a} 距離` : `Distance ${a}`} value={lengthDigits(xyz.getComponent(k), 2)} disabled readOnly />,
           <span key={`${a}c`} />,
         ])}
       </div>

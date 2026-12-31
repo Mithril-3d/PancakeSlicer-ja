@@ -12,10 +12,11 @@ import { findProfile } from './identity';
 import { SEP } from '../separator';
 import { slotFilaments } from './slots';
 import { shownForPrinter } from './printer-scope';
+import { getLocale, useLocale } from '../i18n';
 
 const first = (v: unknown) => String([v].flat()[0] ?? '');
 const shortName = (name: string) => name.replace(/\s*@.*$/, '') || name;
-export const presets = (type: PresetType, name?: string): PickerAction => ({ label: `Manage ${type === 'machine' ? 'printers' : type === 'filament' ? 'filaments' : 'print settings'}`, run: () => openLibrary(type, { name }) });
+export const presets = (type: PresetType, name?: string): PickerAction => ({ label: getLocale() === 'ja' ? (type === 'machine' ? 'プリンターを管理' : type === 'filament' ? 'フィラメントを管理' : 'プリント設定を管理') : `Manage ${type === 'machine' ? 'printers' : type === 'filament' ? 'filaments' : 'print settings'}`, run: () => openLibrary(type, { name }) });
 
 
 function brandName(name: string, vendor: string) {
@@ -35,24 +36,31 @@ export function currentEntry(type: PresetType, key: string | undefined, entries:
   return r.name ? { key, name: r.name, vendor: r.base?.vendor ?? '', material: '', mine: true } : undefined;
 }
 export const UNAVAILABLE = 'Unavailable';
-export const hiddenMeta = (type: PresetType, key: string) => shownForPrinter(getState(), type, key) ? UNAVAILABLE : 'Other printer';
+export const hiddenMeta = (type: PresetType, key: string) => {
+  const ja = getLocale() === 'ja';
+  return shownForPrinter(getState(), type, key) ? (ja ? '利用不可' : UNAVAILABLE) : (ja ? '別のプリンター' : 'Other printer');
+};
 
 export function usePickerPending(resolved: boolean): boolean {
   const load = useStore((s) => s.profileLibraryLoad.state), api = useStore((s) => !!s.api);
   return !api || load === 'loading' || load === 'failed' && !resolved;
 }
-export const PickerSkeleton = () => <><span className="pk-name" aria-label="Loading"><span className="skel-line pk-skel-name"/></span><span className="pk-sub"><span className="skel-line pk-skel-sub"/></span></>;
-
-const listCache = new Map<string, { at: unknown; value: PickerGroup[] }>();
-export const sameStateGroups = (key: string, build: () => PickerGroup[]) => (): PickerGroup[] => {
-  const at = getState(), hit = listCache.get(key);
-  if (hit && hit.at === at) return hit.value;
-  const value = build(); listCache.set(key, { at, value }); return value;
+export const PickerSkeleton = () => {
+  const ja = useLocale() === 'ja';
+  return <><span className="pk-name" aria-label={ja ? '読み込み中' : 'Loading'}><span className="skel-line pk-skel-name"/></span><span className="pk-sub"><span className="skel-line pk-skel-sub"/></span></>;
 };
 
-const addFilament: PickerAction = { label: 'Add filament…', run: () => openLibrary('filament', { add: true }) };
+const listCache = new Map<string, { at: unknown; locale: string; value: PickerGroup[] }>();
+export const sameStateGroups = (key: string, build: () => PickerGroup[]) => (): PickerGroup[] => {
+  const at = getState(), locale = getLocale(), hit = listCache.get(key);
+  if (hit && hit.at === at && hit.locale === locale) return hit.value;
+  const value = build(); listCache.set(key, { at, locale, value }); return value;
+};
+
+const addFilament = (): PickerAction => ({ label: getLocale() === 'ja' ? 'フィラメントを追加…' : 'Add filament…', run: () => openLibrary('filament', { add: true }) });
 
 function filamentGroups(slot: number | null): PickerGroup[] {
+  const ja = getLocale() === 'ja';
   const s = getState();
   let entries = listProfiles('filament');
   const hidden = slot === null ? undefined : currentEntry('filament', slotFilaments(s)[slot], entries);
@@ -77,26 +85,27 @@ function filamentGroups(slot: number | null): PickerGroup[] {
   }
   const rank = materialRank;
   const groups: PickerGroup[] = [];
-  if (loaded.length > 1) groups.push({ id: 'loaded', title: 'Loaded', items: [...loaded].sort((a, b) => a.slots![0].n - b.slots![0].n), filter: true });
+  if (loaded.length > 1) groups.push({ id: 'loaded', title: ja ? 'ロード済み' : 'Loaded', items: [...loaded].sort((a, b) => a.slots![0].n - b.slots![0].n), filter: true });
   for (const type of [...types.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)))
-    groups.push({ id: `t:${type}`, title: type, items: types.get(type)!.sort((a, b) => a.facet!.localeCompare(b.facet!) || a.label.localeCompare(b.label)) });
+    groups.push({ id: `t:${type}`, title: type === 'Other' && ja ? 'その他' : type, items: types.get(type)!.sort((a, b) => a.facet!.localeCompare(b.facet!) || a.label.localeCompare(b.label)) });
   return groups;
 }
 
 export function FilamentPicker({ slot }: { slot: number }) {
+  const ja = useLocale() === 'ja';
   const name = useStore((s) => slotFilaments(s)[slot] ?? '');
   useStore((s) => s.filamentEdits);
   useStore((s) => s.records);
   const s = getState();
-  const resolved = resolvePreset(s, 'filament', name), c = resolved.config, label = resolved.name ?? 'Unavailable filament';
+  const resolved = resolvePreset(s, 'filament', name), c = resolved.config, label = resolved.name ?? (ja ? '利用できないフィラメント' : 'Unavailable filament');
   const b = brandName(label, resolved.base?.vendor ?? ''), pending = usePickerPending(!!resolved.name);
   return (
     <span className="pk-slot">
       <FilamentColourMenu slot={slot}/>
-      <Picker label={`Filament ${slot + 1}`} value={name} sections memory="orca.web.picker.filament" facetHeads groups={sameStateGroups(`filament:${slot}`, () => filamentGroups(slot))}
-        empty={listProfiles('filament').length ? 'No filaments here yet' : 'No filaments in your library yet'}
-        onPick={(id) => id !== name && requestPreset('filament', slot, id)} footer={[addFilament, presets('filament', name)]}>
-        {pending ? <PickerSkeleton/> : !name ? <span className="pk-name pk-empty">Pick a filament…</span> : <><span className="pk-type">{first(c.filament_type) || '—'}</span>
+      <Picker label={ja ? `フィラメント ${slot + 1}` : `Filament ${slot + 1}`} value={name} sections memory="orca.web.picker.filament" facetHeads groups={sameStateGroups(`filament:${slot}`, () => filamentGroups(slot))}
+        empty={listProfiles('filament').length ? (ja ? 'ここにはまだフィラメントがありません' : 'No filaments here yet') : (ja ? 'ライブラリにまだフィラメントがありません' : 'No filaments in your library yet')}
+        onPick={(id) => id !== name && requestPreset('filament', slot, id)} footer={[addFilament(), presets('filament', name)]}>
+        {pending ? <PickerSkeleton/> : !name ? <span className="pk-name pk-empty">{ja ? 'フィラメントを選択…' : 'Pick a filament…'}</span> : <><span className="pk-type">{first(c.filament_type) || '—'}</span>
         <span className="pk-brand">{b.brand}</span>
         <span className="pk-name">{label}</span></>}
       </Picker>
@@ -115,6 +124,7 @@ const byVendorRail = (byVendor: Map<string, PickerItem[]>): PickerGroup[] =>
 export { printerShortName } from './metadata';
 
 export function PrinterPicker() {
+  const ja = useLocale() === 'ja';
   const printer = useStore((s) => s.printer);
   useStore((s) => s.records);
   const connections = useStore((s) => s.printerConnections);
@@ -131,10 +141,10 @@ export function PrinterPicker() {
   const lines = record?.nozzles[0] ? printerTrigger({ vendor: record.vendor, model: record.model, variant: record.nozzles[0].variant, nozzle: record.nozzles[0].diameter, ...(record.nozzles.length > 1 ? { nozzles: record.nozzles.map((n) => n.diameter) } : {}) }) : null;
   const removed = useStore((s) => { const p = findProfile(s, 'machine', s.printer); return p?.archived ? p.name : ''; });
   return (
-    <Picker label="Printer" value={printer} memory="orca.web.picker.printers" groups={sameStateGroups('printer', profileGroups)} onPick={(name) => name !== printer && requestPreset('machine', 0, name)}
-      footer={[{ label: 'Add printer', run: () => openLibrary('machine', { add: true }) }, presets('machine', printer)]}>
-      {removed ? <><span className="pk-name pk-empty">Choose printer</span><span className="pk-sub">{removed} was removed</span></>
-        : pending ? <PickerSkeleton/> : <span className="pk-name" title={lines ? record!.nozzles[0].variant : undefined}>{lines?.name || 'Choose printer'}</span>}
+    <Picker label={ja ? 'プリンター' : 'Printer'} value={printer} memory="orca.web.picker.printers" groups={sameStateGroups('printer', profileGroups)} onPick={(name) => name !== printer && requestPreset('machine', 0, name)}
+      footer={[{ label: ja ? 'プリンターを追加' : 'Add printer', run: () => openLibrary('machine', { add: true }) }, presets('machine', printer)]}>
+      {removed ? <><span className="pk-name pk-empty">{ja ? 'プリンターを選択' : 'Choose printer'}</span><span className="pk-sub">{ja ? `${removed} は削除されました` : `${removed} was removed`}</span></>
+        : pending ? <PickerSkeleton/> : <span className="pk-name" title={lines ? record!.nozzles[0].variant : undefined}>{lines?.name || (ja ? 'プリンターを選択' : 'Choose printer')}</span>}
       {!removed && !pending && lines?.sub && <span className="pk-sub">{lines.sub}</span>}
     </Picker>
   );

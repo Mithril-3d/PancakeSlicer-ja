@@ -6,10 +6,12 @@ import type { AnyRecord } from './records';
 import { profileSaveFor } from '../flow/profile-save';
 import { useMachine } from '../flow/fsm';
 import { changedKeys } from './model';
+import { useLocale } from '../i18n';
 
 const kindOf = (type: PresetType) => type === 'machine' ? 'printer' as const : type;
 
 export function RemovedElsewhere({ type, onRestored }: { type: PresetType; onRestored(key: string): void }) {
+  const ja = useLocale() === 'ja';
   const drafts = useStore((s) => s.libraryDrafts), records = useStore((s) => s.records);
   const printer = useStore((s) => s.printer);
   void records;
@@ -26,7 +28,7 @@ export function RemovedElsewhere({ type, onRestored }: { type: PresetType; onRes
   const restore = async (r: (typeof removed)[number]) => {
     const { archived: _a, ...rest } = r.record as AnyRecord & { archived?: unknown };
     try {
-      await commitRecords([{ kind: kindOf(type), record: rest as AnyRecord }], { label: 'Restore' });
+      await commitRecords([{ kind: kindOf(type), record: rest as AnyRecord }], { label: ja ? '復元' : 'Restore' });
       const d = getState().libraryDrafts[r.k];
       if (d && !Object.keys(changedKeys(d.values, d.baseline)).length && !d.cleared?.length) drop(r.k);
       onRestored(r.key);
@@ -34,13 +36,14 @@ export function RemovedElsewhere({ type, onRestored }: { type: PresetType; onRes
     catch (e) { toast('removedelsewhere_failed', { detail: e instanceof Error ? e.message : String(e) }); }
   };
   return <div className="profile-library-notice" role="alert" data-removed-elsewhere>
-    {removed.map((r) => <div key={r.k}><strong>{r.name} was removed in another window. <Kept draftKey={r.saveKey}/></strong>
-      <button type="button" className="btn" onClick={() => void restore(r)}>Restore &amp; keep editing</button>
-      <button type="button" className="btn-ghost" onClick={() => discard(r)}>Discard</button></div>)}
+    {removed.map((r) => <div key={r.k}><strong>{ja ? `${r.name} は別のウィンドウで削除されました。` : `${r.name} was removed in another window. `}<Kept draftKey={r.saveKey}/></strong>
+      <button type="button" className="btn" onClick={() => void restore(r)}>{ja ? '復元して編集を続ける' : 'Restore & keep editing'}</button>
+      <button type="button" className="btn-ghost" onClick={() => discard(r)}>{ja ? '破棄' : 'Discard'}</button></div>)}
   </div>;
 }
 
 function Kept({ draftKey }: { draftKey: string }) {
+  const ja = useLocale() === 'ja';
   const snap = useMachine(profileSaveFor(draftKey));
-  return <>{snap.value === 'naming' && snap.context.name ? `Your new name “${snap.context.name}” is safe and sound.` : 'No worries, your unsaved edits are still here.'}</>;
+  return <>{snap.value === 'naming' && snap.context.name ? (ja ? `新しい名前「${snap.context.name}」は保持されています。` : `Your new name “${snap.context.name}” is safe and sound.`) : (ja ? '未保存の編集内容はそのまま残っています。' : 'No worries, your unsaved edits are still here.')}</>;
 }

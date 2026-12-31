@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Config } from '../api/types';
 import { CALIBRATION_NAMES, CALIBRATION_RUNS, calibrationReading, calibrationRuns, calibrationValue, type CalibrationRun, type CalibrationSave } from '../calibration-result';
+import { useLocale } from '../i18n';
 import { display } from '../profiles/format';
 import { calibrationIndex, calibrationResult, saveCalibrationResult, type CalibrationTarget } from '../profiles/save-to-profile';
 import { slotFilaments } from '../profiles/slots';
@@ -11,13 +12,25 @@ import { getState, setState, useStore } from '../state/store';
 import { Dropdown } from './Dropdown';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
 
-const NAMES: Record<string, [string, string]> = {
-  nozzle_temperature: ['Nozzle temperature', '℃'], pressure_advance: ['Pressure advance', ''], enable_pressure_advance: ['Enable pressure advance', ''],
-  filament_flow_ratio: ['Flow ratio', ''], filament_retraction_length: ['Retraction length', 'mm'], filament_max_volumetric_speed: ['Max volumetric speed', 'mm³/s'],
+const NAMES: Record<string, [string, string, string]> = {
+  nozzle_temperature: ['Nozzle temperature', 'ノズル温度', '℃'],
+  pressure_advance: ['Pressure advance', 'プレッシャーアドバンス', ''],
+  enable_pressure_advance: ['Enable pressure advance', 'プレッシャーアドバンスを有効化', ''],
+  filament_flow_ratio: ['Flow ratio', '流量比', ''],
+  filament_retraction_length: ['Retraction length', 'リトラクション距離', 'mm'],
+  filament_max_volumetric_speed: ['Max volumetric speed', '最大体積速度', 'mm³/s'],
+};
+const CALIBRATION_NAMES_JA: Record<string, string> = {
+  temperature: '温度',
+  'max-flowrate': '最大体積速度',
+  'pressure-advance': 'プレッシャーアドバンス',
+  'flow-ratio': '流量比',
+  retraction: 'リトラクション',
 };
 const close = () => setState({ calibDialog: null });
 
 function Result({ run, runs }: { run: CalibrationRun; runs: CalibrationRun[] }) {
+  const ja = useLocale() === 'ja';
   const filament = useAskedValues({ type: 'filament', id: run.filament, printer: run.printer, extruder: run.extruder });
   const machine = useAskedValues({ type: 'machine', id: run.printer });
   const filamentName = useStore((s) => recordOf(s, 'filament', run.filament)?.name ?? ''), printerName = useStore((s) => recordOf(s, 'machine', run.printer)?.name ?? '');
@@ -33,8 +46,8 @@ function Result({ run, runs }: { run: CalibrationRun; runs: CalibrationRun[] }) 
   const byPrinter = run.test === 'retraction' && ready && own('filament', 'filament_retraction_length') === undefined;
   const targets: { value: CalibrationTarget; label: string }[] = [
     ...(byPrinter ? [{ value: 'printer' as const, label: printerName }] : []),
-    { value: 'calibration', label: `${filamentName} for ${printerName}` }, { value: 'filament', label: filamentName },
-    ...(inProject ? [{ value: 'project' as const, label: 'This project' }] : []),
+    { value: 'calibration', label: ja ? `${printerName} 用 ${filamentName}` : `${filamentName} for ${printerName}` }, { value: 'filament', label: filamentName },
+    ...(inProject ? [{ value: 'project' as const, label: ja ? 'このプロジェクト' : 'This project' }] : []),
   ];
   const target = targets.find((t) => t.value === picked)?.value ?? targets[0].value;
   const reading = calibrationReading(run), value = calibrationValue(run, entry);
@@ -49,27 +62,28 @@ function Result({ run, runs }: { run: CalibrationRun; runs: CalibrationRun[] }) 
   };
   return <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
     <ModalBody className="modal-fields">
-      <div className="form-row"><span>Test</span><Dropdown className="combo" aria-label="Test" value={run.test} options={runs.map((r) => ({ value: r.test, label: CALIBRATION_NAMES[r.test] }))}
+      <div className="form-row"><span>{ja ? 'テスト' : 'Test'}</span><Dropdown className="combo" aria-label={ja ? 'テスト' : 'Test'} value={run.test} options={runs.map((r) => ({ value: r.test, label: (ja && CALIBRATION_NAMES_JA[r.test]) || CALIBRATION_NAMES[r.test] }))}
         onValueChange={(test) => setState({ calibDialog: `save:${test}` as CalibrationSave })}/></div>
       {'options' in reading
         ? <div className="form-row"><span>{reading.label}</span><Dropdown className="combo" aria-label={reading.label} value={entry || undefined} options={reading.options} onValueChange={setEntry}/></div>
         : <label className="form-row"><span>{reading.label}</span><span className="modal-unit"><input className="text num" type="number" step="any" min={reading.min} max={reading.max} value={entry}
           aria-invalid={entry !== '' && value === null} onChange={(e) => setEntry(e.target.value)}/><span>{`${reading.min}–${reading.max}${reading.unit && ` ${reading.unit}`}`}</span></span></label>}
-      {rows.map((key) => <div key={key} className="form-row"><span>{NAMES[key][0]}</span>
-        <output className="calib-result">{display(key, current(key))} → {next ? display(key, next[key]) : '—'}{NAMES[key][1] && ` ${NAMES[key][1]}`}</output></div>)}
-      <div className="form-row"><span>Save to</span><Dropdown className="combo" aria-label="Save to" value={target} options={targets} onValueChange={(v) => setPicked(v as CalibrationTarget)}/></div>
+      {rows.map((key) => <div key={key} className="form-row"><span>{ja ? NAMES[key][1] : NAMES[key][0]}</span>
+        <output className="calib-result">{display(key, current(key))} → {next ? display(key, next[key]) : '—'}{NAMES[key][2] && ` ${NAMES[key][2]}`}</output></div>)}
+      <div className="form-row"><span>{ja ? '保存先' : 'Save to'}</span><Dropdown className="combo" aria-label={ja ? '保存先' : 'Save to'} value={target} options={targets} onValueChange={(v) => setPicked(v as CalibrationTarget)}/></div>
       {error && <p className="modal-error" role="alert">{error}</p>}
     </ModalBody>
-    <ModalFooter><button type="button" className="btn" onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={value === null || !ready || saving}>Save</button></ModalFooter>
+    <ModalFooter><button type="button" className="btn" onClick={close}>{ja ? 'キャンセル' : 'Cancel'}</button><button type="submit" className="btn-primary" disabled={value === null || !ready || saving}>{ja ? '保存' : 'Save'}</button></ModalFooter>
   </form>;
 }
 
 export default function CalibSaveDialog({ which }: { which: CalibrationSave }) {
+  const ja = useLocale() === 'ja';
   usePreference(CALIBRATION_RUNS);
   useStore((s) => s.records);
   const runs = calibrationRuns(getState()), run = runs.find((r) => `save:${r.test}` === which);
-  return <Modal size="m" label="Save calibration result" onClose={close}>
-    <ModalTitle title="Save calibration result" onClose={close}/>
+  return <Modal size="m" label={ja ? 'キャリブレーション結果を保存' : 'Save calibration result'} onClose={close}>
+    <ModalTitle title={ja ? 'キャリブレーション結果を保存' : 'Save calibration result'} onClose={close}/>
     {run && <Result key={`${run.test}:${run.at}`} run={run} runs={runs}/>}
   </Modal>;
 }

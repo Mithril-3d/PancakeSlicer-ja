@@ -5,6 +5,7 @@ import { arrange, nextFreeSpot } from './geometry';
 import { objectValues, selectionValues } from '../profiles/view';
 import { promptDialog } from '../components/Ask';
 import { hasPrintableObjects, plateSignature } from '../slice-input';
+import { getLocale } from '../i18n';
 
 export const OBJECT_DRAG = 'application/x-orca-object';
 
@@ -36,10 +37,10 @@ function showPlate(s: State, index: number): Partial<State> {
 export function selectPlate(index: number) {
   const s = getState();
   if (index === s.plateIndex || busy(s) || !s.projectPlates.some((p) => p.index === index)) return;
-  undoable('Select plate', () => setState((st) => showPlate(st, index)));
+  undoable(getLocale() === 'ja' ? 'プレートを選択' : 'Select plate', () => setState((st) => showPlate(st, index)));
 }
 
-export const addPlate = () => addPlateWith([], 'Add Plate');
+export const addPlate = () => addPlateWith([], getLocale() === 'ja' ? 'プレートを追加' : 'Add Plate');
 
 export function addPlateWith(objects: PlateObject[], action: string) {
   const s = getState();
@@ -54,7 +55,7 @@ export function addPlateWith(objects: PlateObject[], action: string) {
 export function duplicatePlate() {
   const s = getState();
   if (!canAddPlate(s) || busy(s)) return;
-  undoable('Duplicate Current Plate', () => setState((st) => {
+  undoable(getLocale() === 'ja' ? '現在のプレートを複製' : 'Duplicate Current Plate', () => setState((st) => {
     const plates = listedPlates(st);
     const index = Math.max(...plates.map((p) => p.index)) + 1;
     const objects = st.objects.map((o) => ({ ...o, id: newId(), settings: { ...o.settings }, instances: o.instances.map((i) => ({ ...i, id: newId() })) }));
@@ -66,7 +67,7 @@ export function duplicatePlate() {
 export function deletePlate(index = getState().plateIndex) {
   const s = getState();
   if (!canAddPlate(s) || s.projectPlates.length < 2 || busy(s) || !s.projectPlates.some((p) => p.index === index)) return;
-  undoable('Delete Plate', () => setState((st) => {
+  undoable(getLocale() === 'ja' ? 'プレートを削除' : 'Delete Plate', () => setState((st) => {
     const left = currentPlates(st).filter((p) => p.index !== index).map((p, i) => ({ ...p, index: i + 1 }));
     const after = (k: number) => (k > index ? k - 1 : k);
     const jobs = new Map(plateJobs);
@@ -88,7 +89,7 @@ export function deletePlate(index = getState().plateIndex) {
 export const PLATE_KEYS = ['curr_bed_type', 'print_sequence', 'spiral_mode', 'first_layer_print_sequence', 'other_layers_print_sequence', 'other_layers_print_sequence_nums'] as const;
 
 export function setPlateSettings(name: string, settings: Record<string, string>) {
-  undoable('Plate Settings', () => setState((st) => {
+  undoable(getLocale() === 'ja' ? 'プレート設定' : 'Plate Settings', () => setState((st) => {
     const plates = listedPlates(st);
     return {
       projectPlates: plates.map((p) => (p.index === st.plateIndex ? { ...p, name, settings: { ...Object.fromEntries(Object.entries(p.settings).filter(([k]) => !(PLATE_KEYS as readonly string[]).includes(k))), ...settings } } : p)),
@@ -97,7 +98,8 @@ export function setPlateSettings(name: string, settings: Record<string, string>)
 }
 
 export function toggleLock(index: number) {
-  undoable(plateLocked(getState(), index) ? 'Unlock Plate' : 'Lock Plate', () => setState((st) => ({
+  const ja = getLocale() === 'ja';
+  undoable(plateLocked(getState(), index) ? (ja ? 'プレートのロックを解除' : 'Unlock Plate') : (ja ? 'プレートをロック' : 'Lock Plate'), () => setState((st) => ({
     projectPlates: listedPlates(st).map((p) => (p.index === index ? { ...p, locked: !p.locked } : p)),
   })));
 }
@@ -105,7 +107,7 @@ export function toggleLock(index: number) {
 export function movePlateToFront(index: number) {
   const s = getState();
   if (index <= 1 || s.projectPlates.length < 2 || busy(s) || !s.projectPlates.some((p) => p.index === index)) return;
-  undoable('Move plate to front', () => setState((st) => {
+  undoable(getLocale() === 'ja' ? 'プレートを先頭へ移動' : 'Move plate to front', () => setState((st) => {
     const plates = currentPlates(st);
     const renumber = (k: number) => (k === index ? 1 : k < index ? k + 1 : k);
     const jobs = new Map(plateJobs);
@@ -124,14 +126,14 @@ export function movePlateToFront(index: number) {
 }
 
 export function renamePlate(index: number, name: string) {
-  undoable('Edit Plate Name', () => setState((st) => ({ projectPlates: listedPlates(st).map((p) => (p.index === index ? { ...p, name } : p)) })));
+  undoable(getLocale() === 'ja' ? 'プレート名を編集' : 'Edit Plate Name', () => setState((st) => ({ projectPlates: listedPlates(st).map((p) => (p.index === index ? { ...p, name } : p)) })));
 }
 
 export async function editPlateName() {
   const s = getState();
   const plate = listedPlates(s).find((p) => p.index === s.plateIndex);
   if (!plate) return;
-  const name = await promptDialog('Edit Plate Name', plate.name);
+  const name = await promptDialog(getLocale() === 'ja' ? 'プレート名を編集' : 'Edit Plate Name', plate.name);
   if (name !== null) renamePlate(plate.index, name);
 }
 
@@ -143,7 +145,8 @@ export const packing = (s: State, objects = s.objects) => ({
 export function moveToPlate(ids: number[], index: number, shift?: [number, number]) {
   const s = getState();
   if (index === s.plateIndex || !ids.length || plateLocked(s, index)) return;
-  undoable(ids.length > 1 ? 'Move objects to plate' : 'Move object to plate', () => setState((st) => {
+  const ja = getLocale() === 'ja';
+  undoable(ids.length > 1 ? (ja ? 'オブジェクトをプレートへ移動' : 'Move objects to plate') : (ja ? 'オブジェクトをプレートへ移動' : 'Move object to plate'), () => setState((st) => {
     const moving = st.objects.filter((o) => ids.includes(o.id));
     const area = bedArea();
     const target = st.projectPlates.find((p) => p.index === index);

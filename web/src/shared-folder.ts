@@ -7,6 +7,7 @@ import { output } from './flow/output';
 import { projectBlob, projectFileName } from './saveProject';
 import { markSaved, snapshot } from './state/history';
 import { getState, setState, toast } from './state/store';
+import { getLocale } from './i18n';
 
 const MODELS = ['.stl', '.obj', '.3mf', '.step', '.stp'];
 
@@ -19,9 +20,10 @@ async function readShare(pick: SharePick): Promise<File[]> {
 }
 
 export async function openFromShare(kind: 'project' | 'models') {
+  const ja = getLocale() === 'ja';
   const pick = kind === 'project'
-    ? await browseShare({ title: 'Open project from shared folder', action: 'Open', extensions: ['.3mf'] })
-    : await browseShare({ title: 'Import from shared folder', action: 'Import', extensions: MODELS, multiple: true });
+    ? await browseShare({ title: ja ? '共有フォルダーからプロジェクトを開く' : 'Open project from shared folder', action: ja ? '開く' : 'Open', extensions: ['.3mf'] })
+    : await browseShare({ title: ja ? '共有フォルダーからインポート' : 'Import from shared folder', action: ja ? 'インポート' : 'Import', extensions: MODELS, multiple: true });
   if (!pick) return;
   let files: File[];
   try {
@@ -33,7 +35,10 @@ export async function openFromShare(kind: 'project' | 'models') {
   else await importFiles(files);
 }
 
-const replace = (name: string) => confirmDialog('Replace file?', `${name} is already in the shared folder. Replace it?`, ['Replace', 'Cancel'], true);
+const replace = (name: string) => {
+  const ja = getLocale() === 'ja';
+  return confirmDialog(ja ? 'ファイルを置き換えますか？' : 'Replace file?', ja ? `「${name}」は共有フォルダーにすでに存在します。置き換えますか？` : `${name} is already in the shared folder. Replace it?`, ja ? ['置き換える', 'キャンセル'] : ['Replace', 'Cancel'], true);
+};
 
 async function writeShare(pick: SharePick, body: Blob, overwrite: boolean): Promise<boolean> {
   const path = appUrl(`/api/share/file?path=${encodeURIComponent(pick.paths[0])}`);
@@ -47,7 +52,7 @@ async function writeShare(pick: SharePick, body: Blob, overwrite: boolean): Prom
 }
 
 async function pickTarget(title: string, name: string, extension: string): Promise<SharePick | null> {
-  const pick = await browseShare({ title, action: 'Save', extensions: [extension], save: name });
+  const pick = await browseShare({ title, action: getLocale() === 'ja' ? '保存' : 'Save', extensions: [extension], save: name });
   return pick && (!pick.exists || await replace(pick.name)) ? pick : null;
 }
 
@@ -56,7 +61,7 @@ export async function saveProjectToShare() {
   if (!s.api || !s.objects.length && !s.projectPlates.some((p) => p.objects.length)) return;
   if (s.api.mock) return void toast('saving_projects_requires_connection');
   const first = s.objects[0] ?? s.projectPlates.flatMap((p) => p.objects)[0];
-  const pick = await pickTarget('Save project to shared folder', projectFileName(s.projectName ?? first.name.replace(/\.(stl|obj|3mf)$/i, '')), '.3mf');
+  const pick = await pickTarget(getLocale() === 'ja' ? '共有フォルダーにプロジェクトを保存' : 'Save project to shared folder', projectFileName(s.projectName ?? first.name.replace(/\.(stl|obj|3mf)$/i, '')), '.3mf');
   if (!pick) return;
   const task = output.begin('preparing');
   try {
@@ -78,7 +83,7 @@ export async function saveProjectToShare() {
 export async function exportToShare() {
   const s = getState();
   if (!s.api || !canExport(s) || !s.job.id) return void (s.api && exportBlocked(s));
-  const pick = await pickTarget('Export to shared folder', exportFilename(s), `.${outputKind(s)}`);
+  const pick = await pickTarget(getLocale() === 'ja' ? '共有フォルダーにエクスポート' : 'Export to shared folder', exportFilename(s), `.${outputKind(s)}`);
   if (!pick) return;
   const task = output.begin('exporting');
   try {

@@ -1,3 +1,4 @@
+import { getLocale, useLocale } from '../i18n';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { forgetCompare, setStandardData, showPrevious, startCompare, stopCompare, useCompare, useStandardData, type CompareSource } from '../compare';
@@ -34,13 +35,14 @@ function curvedShare(s: RecordSummary): number | null {
 }
 
 function flatLines(results: PlateResult[]): string[] {
+  const ja = getLocale() === 'ja';
   const flat = results.filter((r) => r.flat);
   const partial = results.filter((r) => r.partial).map((r) => `${results.length > 1 ? `${r.label}: ` : ''}${r.partial![0].toUpperCase()}${r.partial!.slice(1)}`);
   if (!flat.length) return partial;
   const byReason = new Map<string, string[]>();
   for (const r of flat) byReason.set(r.flat!, [...(byReason.get(r.flat!) ?? []), r.label]);
   const named = byReason.size > 1 || flat.length < results.length;
-  return [...[...byReason].map(([why, labels]) => `Printed flat: ${named ? `${labels.join(', ')}: ` : ''}${why}`), ...partial];
+  return [...[...byReason].map(([why, labels]) => `${ja ? 'フラット印刷: ' : 'Printed flat: '}${named ? `${labels.join(', ')}: ` : ''}${why}`), ...partial];
 }
 
 const time = (s: number | null) => (s == null ? '–' : spacedTime(s));
@@ -49,21 +51,23 @@ const share = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)}
 const degrees = (v: number | null) => (v == null ? '–' : `${v.toFixed(1)}°`);
 
 function StressTable({ result, named }: { result: StressResult; named: boolean }) {
+  const ja = useLocale() === 'ja';
   const rows: [string, string, string, boolean][] = [
-    ['Alignment', share(result.flatScore), share(result.score), (result.score ?? 0) > (result.flatScore ?? 1)],
-    ['Bead angle', degrees(result.flatBead), degrees(result.bead), (result.bead ?? 90) < (result.flatBead ?? 0)],
-    ['Layer shear angle', degrees(result.flatLayer), degrees(result.layer), (result.layer ?? 90) < (result.flatLayer ?? 0)],
+    [ja ? '配向一致度' : 'Alignment', share(result.flatScore), share(result.score), (result.score ?? 0) > (result.flatScore ?? 1)],
+    [ja ? 'ビード角度' : 'Bead angle', degrees(result.flatBead), degrees(result.bead), (result.bead ?? 90) < (result.flatBead ?? 0)],
+    [ja ? '層間せん断角度' : 'Layer shear angle', degrees(result.flatLayer), degrees(result.layer), (result.layer ?? 90) < (result.flatLayer ?? 0)],
   ];
-  return <table className="lg-table np-table" aria-label={named ? `${result.name} stress` : 'Stress'}>
-    <thead><tr><th>{named ? result.name : 'Stress'}</th><th>Flat</th><th>Aligned</th></tr></thead>
+  return <table className="lg-table np-table" aria-label={named ? (ja ? `${result.name} 応力` : `${result.name} stress`) : (ja ? '応力' : 'Stress')}>
+    <thead><tr><th>{named ? result.name : (ja ? '応力' : 'Stress')}</th><th>{ja ? 'フラット' : 'Flat'}</th><th>{ja ? '配向最適化' : 'Aligned'}</th></tr></thead>
     <tbody>
       {rows.map(([label, flat, aligned, good]) => <tr key={label}><td>{label}</td><td>{flat}</td><td className={good ? 'np-good' : undefined}>{aligned}</td></tr>)}
-      <tr><td>Loaded zone</td><td colSpan={2}>{joinParts([result.loaded != null && `${Math.round(result.loaded)}%`, result.peak != null && `${result.peak.toFixed(1)} MPa peak`])}</td></tr>
+      <tr><td>{ja ? '荷重領域' : 'Loaded zone'}</td><td colSpan={2}>{joinParts([result.loaded != null && `${Math.round(result.loaded)}%`, result.peak != null && (ja ? `ピーク ${result.peak.toFixed(1)} MPa` : `${result.peak.toFixed(1)} MPa peak`)])}</td></tr>
     </tbody>
   </table>;
 }
 
 export function ViewSwitches({ ui, setUi, hasSurfaceGrid }: { ui: PreviewUi; setUi(f: (u: PreviewUi) => PreviewUi): void; hasSurfaceGrid: boolean }) {
+  const ja = useLocale() === 'ja';
   const previous = useRef<Pick<PreviewUi, 'view' | 'nonplanar'>>({ view: 'feature', nonplanar: 'shell' });
   const highlight = ui.view === 'nonplanar' && ui.nonplanar === 'curved';
   return <>
@@ -71,11 +75,11 @@ export function ViewSwitches({ ui, setUi, hasSurfaceGrid }: { ui: PreviewUi; set
       <Check checked={highlight} onCheckedChange={(next) => { const on = next === true;
         if (on) previous.current = { view: ui.view, nonplanar: ui.nonplanar };
         setUi((u) => ({ ...u, ...(on ? { view: 'nonplanar', nonplanar: 'curved' } : previous.current) }));
-      }} />Highlight curved
+      }} />{ja ? '曲面を強調表示' : 'Highlight curved'}
     </label>
     {hasSurfaceGrid && (
       <label className="lg-switch">
-        <Check checked={ui.surface} onCheckedChange={(next) => setUi((u) => ({ ...u, surface: next === true }))} />Surface error
+        <Check checked={ui.surface} onCheckedChange={(next) => setUi((u) => ({ ...u, surface: next === true }))} />{ja ? '表面誤差' : 'Surface error'}
       </label>
     )}
   </>;
@@ -90,6 +94,7 @@ export function ExplainLegend(props: {
   compare: boolean;
   setCompare(on: boolean): void;
 }) {
+  const ja = useLocale() === 'ja';
   const { data, record, hasSurfaceGrid, ui, setUi, compare, setCompare } = props;
   const s = useMemo(() => readRecord(record), [record]);
   const results = useStore(plateResults);
@@ -101,28 +106,28 @@ export function ExplainLegend(props: {
   const better = (a: number | null | undefined, b: number | null | undefined) => a != null && b != null && b < a / 1.15;
   const timeDelta = std?.timeS && s.timeS ? (s.timeS - std.timeS) / std.timeS : null;
   const v = s.verifier;
-  const closest = v?.closest != null && Number.isFinite(v.closest) && v.closest > 0 ? `Closest pass ${v.closest.toFixed(2)} mm` : undefined;
-  const pending = !compare ? null : cmp.state === 'running' ? (cmp.queued ? 'waiting' : `${Math.round(cmp.pct)}%`) : cmp.state === 'failed' ? (cmp.busy ? 'busy' : 'failed') : null;
+  const closest = v?.closest != null && Number.isFinite(v.closest) && v.closest > 0 ? (ja ? `最近接パス ${v.closest.toFixed(2)} mm` : `Closest pass ${v.closest.toFixed(2)} mm`) : undefined;
+  const pending = !compare ? null : cmp.state === 'running' ? (cmp.queued ? (ja ? '待機中' : 'waiting') : `${Math.round(cmp.pct)}%`) : cmp.state === 'failed' ? (cmp.busy ? (ja ? 'ビジー' : 'busy') : (ja ? '失敗' : 'failed')) : null;
 
   type Row = [string, string, string, boolean?, string?];
   const rows: Row[] = [];
-  if (s.wholePart) rows.push(['Curved layers', '', 'whole part', false, s.wholePart.source]);
-  else if (s.refusedWhy) rows.push(['Curved layers', '', 'not used', false, s.refusedWhy]);
-  rows.push(['Top error', std ? microns(std.topErrorMm) : pending ?? '', microns(s.topErrorMm), better(std?.topErrorMm, s.topErrorMm),
-    better(std?.topErrorMm, s.topErrorMm) ? `${(std!.topErrorMm! / s.topErrorMm!).toFixed(1)}× smoother than Standard` : undefined]);
+  if (s.wholePart) rows.push([ja ? '曲面レイヤー' : 'Curved layers', '', ja ? 'パーツ全体' : 'whole part', false, s.wholePart.source]);
+  else if (s.refusedWhy) rows.push([ja ? '曲面レイヤー' : 'Curved layers', '', ja ? '未使用' : 'not used', false, s.refusedWhy]);
+  rows.push([ja ? '上面誤差' : 'Top error', std ? microns(std.topErrorMm) : pending ?? '', microns(s.topErrorMm), better(std?.topErrorMm, s.topErrorMm),
+    better(std?.topErrorMm, s.topErrorMm) ? (ja ? `標準より ${(std!.topErrorMm! / s.topErrorMm!).toFixed(1)}倍滑らか` : `${(std!.topErrorMm! / s.topErrorMm!).toFixed(1)}× smoother than Standard`) : undefined]);
   const stdPct = std ? curvedShare(std) ?? 0 : null;
-  if (s.mode !== 'off' && !s.wholePart) rows.push(['Curved top', stdPct != null ? `${stdPct}%` : '', `${curvedPct ?? 0}%`, stdPct != null && (curvedPct ?? 0) > stdPct]);
-  if (s.shells) rows.push(['Curved shells', std ? String(std.shells) : '', String(s.shells)]);
-  if (s.overhangs + s.bridges) rows.push(['Curved overhangs', std ? String(std.overhangs + std.bridges) : '', String(s.overhangs + s.bridges), false, `${s.overhangs} overhangs, ${s.bridges} bridges`]);
-  rows.push(['Time', std ? time(std.timeS) : '', time(s.timeS) + (timeDelta != null ? ` (${timeDelta >= 0 ? '+' : ''}${Math.round(timeDelta * 100)}%)` : '')]);
-  if (s.grams != null) rows.push(['Filament', std ? grams(std.grams) : '', grams(s.grams)]);
-  rows.push(['Support', std ? supportText(supportGrams(stdData, std.grams)) : '', supportText(supportGrams(data, s.grams))]);
-  if (v) rows.push(['Head hits', '', String(v.hits), false, closest]);
-  if (std?.curved) rows.push(['Result', 'not flat', '', false, 'Standard mode still used curved passes here']);
+  if (s.mode !== 'off' && !s.wholePart) rows.push([ja ? '曲面トップ' : 'Curved top', stdPct != null ? `${stdPct}%` : '', `${curvedPct ?? 0}%`, stdPct != null && (curvedPct ?? 0) > stdPct]);
+  if (s.shells) rows.push([ja ? '曲面シェル' : 'Curved shells', std ? String(std.shells) : '', String(s.shells)]);
+  if (s.overhangs + s.bridges) rows.push([ja ? '曲面オーバーハング' : 'Curved overhangs', std ? String(std.overhangs + std.bridges) : '', String(s.overhangs + s.bridges), false, ja ? `オーバーハング ${s.overhangs}、ブリッジ ${s.bridges}` : `${s.overhangs} overhangs, ${s.bridges} bridges`]);
+  rows.push([ja ? '時間' : 'Time', std ? time(std.timeS) : '', time(s.timeS) + (timeDelta != null ? ` (${timeDelta >= 0 ? '+' : ''}${Math.round(timeDelta * 100)}%)` : '')]);
+  if (s.grams != null) rows.push([ja ? 'フィラメント' : 'Filament', std ? grams(std.grams) : '', grams(s.grams)]);
+  rows.push([ja ? 'サポート' : 'Support', std ? supportText(supportGrams(stdData, std.grams)) : '', supportText(supportGrams(data, s.grams))]);
+  if (v) rows.push([ja ? 'ヘッド干渉' : 'Head hits', '', String(v.hits), false, closest]);
+  if (std?.curved) rows.push([ja ? '結果' : 'Result', ja ? 'フラットなし' : 'not flat', '', false, ja ? '標準モードでもここでは曲面パスが使用されました' : 'Standard mode still used curved passes here']);
   else if (std && !better(std.topErrorMm, s.topErrorMm)) {
     const faster = timeDelta != null && timeDelta > 0.01;
-    rows.push(['Result', '', faster ? 'Standard faster' : 'same', false,
-      faster ? 'Standard flat layers are faster here and look just as smooth' : 'Prints identically in both modes on this part']);
+    rows.push([ja ? '結果' : 'Result', '', faster ? (ja ? '標準の方が高速' : 'Standard faster') : (ja ? '同等' : 'same'), false,
+      faster ? (ja ? 'ここでは標準のフラットレイヤーの方が高速で、同等の滑らかさです' : 'Standard flat layers are faster here and look just as smooth') : (ja ? 'このパーツでは両モードで同じ印刷結果になります' : 'Prints identically in both modes on this part')]);
   }
 
   (window as unknown as { __compare: unknown }).__compare = { state: cmp, summary: s, standard: std, stdData, rows };
@@ -130,12 +135,12 @@ export function ExplainLegend(props: {
   const summary = nativeSurfaceSummary(record);
   const flat = flatLines(results), stress = stressResults(record);
   return (
-    <section className="lg-section np-legend" aria-label="Curved">
+    <section className="lg-section np-legend" aria-label={ja ? '曲面' : 'Curved'}>
       <div className="np-head">
-      <div className="lg-section-title">Curved</div>
+      <div className="lg-section-title">{ja ? '曲面' : 'Curved'}</div>
       {summary && <div className="np-summary-line" role="status">{summary}</div>}
       <div className="np-toggles">
-        <label className="lg-switch"><Check checked={compare} onCheckedChange={(next) => setCompare(next === true)} />Compare with Standard</label>
+        <label className="lg-switch"><Check checked={compare} onCheckedChange={(next) => setCompare(next === true)} />{ja ? '標準と比較' : 'Compare with Standard'}</label>
         <ViewSwitches ui={ui} setUi={setUi} hasSurfaceGrid={hasSurfaceGrid} />
       </div>
       </div>
@@ -143,7 +148,7 @@ export function ExplainLegend(props: {
       {stress.map((result, i) => <StressTable key={i} result={result} named={stress.length > 1} />)}
       {ui.surface && hasSurfaceGrid ? (
         <>
-          <div className="lg-sec label-caps">Top error (µm)</div>
+          <div className="lg-sec label-caps">{ja ? '上面誤差 (µm)' : 'Top error (µm)'}</div>
           {[...ERROR_BINS].reverse().map((b) => (
             <div className="lg-row" key={b.label}><span className="lg-swatch" style={{ background: `rgb(${b.color.join(',')})` }} />{b.label}</div>
           ))}
@@ -152,8 +157,8 @@ export function ExplainLegend(props: {
       {compare && <table className="lg-table np-table">
         <thead>
           <tr>
-            <th><span className="lg-hidden">Measure</span></th>
-            {compare && <th>Standard</th>}
+            <th><span className="lg-hidden">{ja ? '項目' : 'Measure'}</span></th>
+            {compare && <th>{ja ? '標準' : 'Standard'}</th>}
             <th>{s.style}</th>
           </tr>
         </thead>
@@ -168,19 +173,19 @@ export function ExplainLegend(props: {
         </tbody>
       </table>}
       {compare && cmp.state === 'running' && (
-        <button className="lg-mode" onClick={() => setCompare(false)}>Cancel Standard</button>
+        <button className="lg-mode" onClick={() => setCompare(false)}>{ja ? '標準比較をキャンセル' : 'Cancel Standard'}</button>
       )}
       {compare && cmp.state === 'failed' && (
         <button className="lg-mode" onClick={() => void startCompare()}>
-          {cmp.busy ? 'Server busy — retry' : 'Flat comparison failed — retry'}
+          {cmp.busy ? (ja ? 'サーバーがビジー状態です — 再試行' : 'Server busy — retry') : (ja ? 'フラット比較に失敗しました — 再試行' : 'Flat comparison failed — retry')}
         </button>
       )}
       {compare && v?.uncalibrated && (
-        <div className="lg-row np-warn">Print head not calibrated yet</div>
+        <div className="lg-row np-warn">{ja ? 'プリントヘッドがまだキャリブレーションされていません' : 'Print head not calibrated yet'}</div>
       )}
       {compare && s.flat.length > 0 && (
         <>
-          <div className="lg-sec label-caps">Flat areas</div>
+          <div className="lg-sec label-caps">{ja ? 'フラット領域' : 'Flat areas'}</div>
           {s.flat.map((f) => (
             <div className="lg-row" key={f.name}>
               <span className="lg-swatch" style={{ background: `rgb(${NONPLANAR_PLANAR_COLOR.join(',')})` }} />
@@ -202,6 +207,7 @@ export function CompareView(props: {
   ui: PreviewUi;
   span: [number, number];
 }) {
+  const ja = useLocale() === 'ja';
   const { source, data, record, scene, ui } = props;
   const cmp = useCompare();
   const style = useMemo(() => readRecord(record)?.style ?? '', [record]);
@@ -218,8 +224,8 @@ export function CompareView(props: {
   return (
     <>
       <StandardPane main={scene} mainData={data} cmp={cmp} ui={ui} vis={ui.vis} span={props.span} />
-      <div className="cmp-label cmp-left label-caps">{source === 'previous' ? 'Before' : 'Standard'}</div>
-      <div className="cmp-label cmp-right label-caps">{source === 'previous' ? 'After' : style}</div>
+      <div className="cmp-label cmp-left label-caps">{source === 'previous' ? (ja ? '変更前' : 'Before') : (ja ? '標準' : 'Standard')}</div>
+      <div className="cmp-label cmp-right label-caps">{source === 'previous' ? (ja ? '変更後' : 'After') : style}</div>
     </>
   );
 }
@@ -232,6 +238,7 @@ function StandardPane(props: {
   vis: Visibility;
   span: [number, number];
 }) {
+  const ja = useLocale() === 'ja';
   const { main, mainData, cmp, ui, vis, span } = props;
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<PreviewScene | null>(null);
@@ -324,10 +331,10 @@ function StandardPane(props: {
       if (!grid || !scene || e.buttons) return tip && setTip(null);
       const r = host.current!.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top, cell = scene.pickSurface(x, y);
-      setTip(cell < 0 ? null : { text: `Top error ${Math.round(grid.rms[cell] * 1000)} µm`, x, y });
+      setTip(cell < 0 ? null : { text: ja ? `上面誤差 ${Math.round(grid.rms[cell] * 1000)} µm` : `Top error ${Math.round(grid.rms[cell] * 1000)} µm`, x, y });
     }}>
-      {tooLarge && <div className="preview-status">Too large for side-by-side view</div>}
-      {gone && <div className="preview-status">The previous slice is no longer cached on the server</div>}
+      {tooLarge && <div className="preview-status">{ja ? '並列表示には大きすぎます' : 'Too large for side-by-side view'}</div>}
+      {gone && <div className="preview-status">{ja ? '前回のスライス結果はサーバーにキャッシュされていません' : 'The previous slice is no longer cached on the server'}</div>}
       {tip && <div className="preview-tip" style={{ left: tip.x + 16, top: tip.y + 16 }}><b>{tip.text}</b></div>}
     </div>
   );

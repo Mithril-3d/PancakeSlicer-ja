@@ -3,8 +3,10 @@ import { undoable } from './state/history';
 import { effectiveConfig, getState, presetEdits, setState } from './state/store';
 import type { Config, ConfigValue, PresetType } from './api/types';
 import { slotFilaments } from './profiles/slots';
+import { getLocale } from './i18n';
 
 const TITLE = 'Warning';
+const ja = () => getLocale() === 'ja';
 const first = (v: ConfigValue | undefined) => Number(String(Array.isArray(v) ? v[0] : v ?? '').split(',')[0]);
 const bool = (v: ConfigValue | undefined) => v === true || v === '1' || v === 'true' || v === 1;
 
@@ -28,10 +30,12 @@ async function checkSpiral() {
     && first(c.enforce_support_layers) === 0 && !bool(c.detect_thin_wall) && !bool(c.overhang_reverse) && String(c.timelapse_type ?? '0') === '0'
     && !bool(c.enable_wrapping_detection);
   if (ok) return;
-  let msg = 'Spiral Vase mode prints one continuous outer wall—it sets wall loops to 1, top shell layers to 0, infill to 0%, turns off supports and clumping detection, and switches timelapse to standard.';
-  if (effectiveConfig(s, 'machine').printer_structure === 'i3') msg += ' Heads up: bed-slinger (i3) printers skip timelapse videos in vase mode.';
-  msg += '\n\nUpdate those settings and turn on Spiral Vase mode?';
-  if (await confirmDialog(TITLE, msg, ['Update settings', 'Cancel'])) setOptions('process', SPIRAL, 'Enable spiral vase');
+  const isI3 = effectiveConfig(s, 'machine').printer_structure === 'i3';
+  const msg = ja()
+    ? `スパイラル花瓶モードは1本の連続した外壁で造形します。ウォール数=1、トップシェル層数=0、インフィル=0%に変更し、サポートと塊検知をオフ、タイムラプスを標準に切り替えます。${isI3 ? ' なお、ベッド可動式（i3）プリンタでは花瓶モード中のタイムラプス撮影はスキップされます。' : ''}\n\nこれらの設定を更新してスパイラル花瓶モードを有効にしますか？`
+    : `Spiral Vase mode prints one continuous outer wall—it sets wall loops to 1, top shell layers to 0, infill to 0%, turns off supports and clumping detection, and switches timelapse to standard.${isI3 ? ' Heads up: bed-slinger (i3) printers skip timelapse videos in vase mode.' : ''}\n\nUpdate those settings and turn on Spiral Vase mode?`;
+  const buttons: [string, string] = ja() ? ['設定を更新', 'キャンセル'] : ['Update settings', 'Cancel'];
+  if (await confirmDialog(TITLE, msg, buttons)) setOptions('process', SPIRAL, 'Enable spiral vase');
   else setOptions('process', { spiral_mode: '0' }, 'Cancel spiral vase');
 }
 
@@ -42,41 +46,56 @@ async function checkLayerHeight() {
   const min = mins.length ? Math.min(...mins) : 0, max = maxs.length ? Math.max(...maxs) : 0;
   const h = Number(effectiveConfig(s, 'process').layer_height), EPS = 1e-4;
   if (min > EPS && !(h >= EPS)) {
-    await messageDialog(TITLE, `That layer height is too thin—we bumped it up to the minimum (${min} mm).`);
+    const msg = ja()
+      ? `積層ピッチが薄すぎるため、最小値（${min} mm）に引き上げました。`
+      : `That layer height is too thin—we bumped it up to the minimum (${min} mm).`;
+    await messageDialog(TITLE, msg);
     return setOptions('process', { layer_height: String(min) }, 'Change setting "Layer height"');
   }
   const to = max > EPS && h > max + EPS ? max : min > EPS && h < min - EPS ? min : null;
   if (to === null) return;
-  const msg = `That layer height is outside your printer's limits (${to} mm is the closest limit under Printer Settings › Extruder).`
-    + `\n\nSnap it to ${to} mm?`;
-  if (await confirmDialog(TITLE, msg, ['Adjust', 'Ignore'])) setOptions('process', { layer_height: String(to) }, 'Change setting "Layer height"');
+  const msg = ja()
+    ? `積層ピッチがプリンタの制限範囲外です（プリンタ設定 › エクストルーダーの最も近い上限・下限は ${to} mm です）。\n\n${to} mm に合わせますか？`
+    : `That layer height is outside your printer's limits (${to} mm is the closest limit under Printer Settings › Extruder).\n\nSnap it to ${to} mm?`;
+  const buttons: [string, string] = ja() ? ['調整する', '無視'] : ['Adjust', 'Ignore'];
+  if (await confirmDialog(TITLE, msg, buttons)) setOptions('process', { layer_height: String(to) }, 'Change setting "Layer height"');
 }
 
 async function checkNozzleTemperature(key: string, slot: number) {
   const c = effectiveConfig(getState(), 'filament', slot);
   const low = first(c.nozzle_temperature_range_low), high = first(c.nozzle_temperature_range_high), t = first(c[key]);
   if (!Number.isFinite(low) || !Number.isFinite(high) || !Number.isFinite(t) || (t >= low && t <= high)) return;
-  await messageDialog(TITLE, `This filament prints best at ${low}–${high} °C. Outside that range the nozzle can clog or layers may not bond.`);
+  const msg = ja()
+    ? `このフィラメントの推奨印刷温度は ${low}〜${high} °C です。範囲外ではノズル詰まりや層間密着不良の原因になります。`
+    : `This filament prints best at ${low}–${high} °C. Outside that range the nozzle can clog or layers may not bond.`;
+  await messageDialog(TITLE, msg);
 }
 
-const MATERIAL_RANGE = new Map('ABS:190-300 ABS-CF:220-300 ABS-GF:240-280 ASA:220-300 ASA-CF:230-300 ASA-GF:240-300 ASA-AERO:240-280 BVOH:190-240 EVA:175-220 FLEX:210-230 HIPS:220-270 PA:235-280 PA-CF:240-315 PA-GF:240-290 PA6:260-300 PA6-CF:230-300 PA6-GF:260-300 PA11:275-295 PA11-CF:275-295 PA11-GF:275-295 PA12:250-270 PA12-CF:250-300 PA12-GF:255-270 PAHT:260-310 PAHT-CF:270-310 PAHT-GF:270-310 PC:240-300 PC-ABS:230-270 PC-CF:270-295 PC-PBT:260-300 PCL:130-170 PCTG:220-300 PE:175-260 PE-CF:175-260 PE-GF:230-270 PEI-1010:370-430 PEI-1010-CF:380-430 PEI-1010-GF:380-430 PEI-9085:350-390 PEI-9085-CF:365-390 PEI-9085-GF:370-390 PEEK:350-460 PEEK-CF:380-410 PEEK-GF:375-410 PEKK:325-400 PEKK-CF:360-400 PES:340-390 PET:200-290 PET-CF:240-320 PET-GF:280-320 PETG:190-260 PETG-CF:230-290 PETG-GF:210-270 PHA:190-250 PI:390-410 PLA:180-240 PLA-AERO:220-270 PLA-CF:190-250 POM:210-250 PP:200-240 PP-CF:210-250 PP-GF:220-260 PPA-CF:260-300 PPA-GF:260-290 PPS:300-345 PPS-CF:295-350 PPSU:360-420 PSU:350-380 PVA:185-250 PVB:190-250 PVDF:245-265 SBS:195-250 TPI:420-445 TPU:175-260'.split(' ').map((e) => { const [t, r] = e.split(':'); return [t, r.split('-').map(Number)] as const; }));
+const MATERIAL_RANGE = new Map('ABS:190-300 ABS-CF:220-300 ABS-GF:240-280 ASA:220-300 ASA-CF:230-300 ASA-GF:240-280 ASA-AERO:240-280 BVOH:190-240 EVA:175-220 FLEX:210-230 HIPS:220-270 PA:235-280 PA-CF:240-315 PA-GF:240-290 PA6:260-300 PA6-CF:230-300 PA6-GF:230-300 PA11:275-295 PA11-CF:275-295 PA11-GF:275-295 PA12:250-270 PA12-CF:250-300 PA12-GF:255-270 PAHT:260-310 PAHT-CF:270-310 PAHT-GF:270-310 PC:240-300 PC-ABS:230-270 PC-CF:270-295 PC-PBT:260-300 PCL:130-170 PCTG:220-300 PE:175-260 PE-CF:175-260 PE-GF:230-270 PEI-1010:370-430 PEI-1010-CF:380-430 PEI-1010-GF:380-430 PEI-9085:350-390 PEI-9085-CF:365-390 PEI-9085-GF:370-390 PEEK:350-460 PEEK-CF:380-410 PEEK-GF:375-410 PEKK:325-400 PEKK-CF:360-400 PES:340-390 PET:200-290 PET-CF:240-320 PET-GF:280-320 PETG:190-260 PETG-CF:230-290 PETG-GF:210-270 PHA:190-250 PI:390-410 PLA:180-240 PLA-AERO:220-270 PLA-CF:190-250 POM:210-250 PP:200-240 PP-CF:210-250 PP-GF:220-260 PPA-CF:260-300 PPA-GF:260-290 PPS:300-345 PPS-CF:295-350 PPSU:360-420 PSU:350-380 PVA:185-250 PVB:190-250 PVDF:245-265 SBS:195-250 TPI:420-445 TPU:175-260'.split(' ').map((e) => { const [t, r] = e.split(':'); return [t, r.split('-').map(Number)] as const; }));
 
 async function checkRecommendedRange(key: string, slot: number) {
   const c = effectiveConfig(getState(), 'filament', slot);
   const low = first(c.nozzle_temperature_range_low), high = first(c.nozzle_temperature_range_high);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return;
   const type = String(Array.isArray(c.filament_type) ? c.filament_type[0] : c.filament_type ?? ''), [min, max] = MATERIAL_RANGE.get(type) ?? [-Infinity, Infinity];
-  const msg = low > high ? 'The minimum temperature can\'t be higher than the maximum temperature.'
-    : key === 'nozzle_temperature_range_low' && low < min ? `${type} usually needs at least ${min} °C.`
-    : key === 'nozzle_temperature_range_high' && high > max ? `${type} usually stays below ${max} °C.` : '';
+  const msg = low > high
+    ? (ja() ? '最低温度は最高温度より高く設定できません。' : 'The minimum temperature can\'t be higher than the maximum temperature.')
+    : key === 'nozzle_temperature_range_low' && low < min
+      ? (ja() ? `${type} は通常 ${min} °C 以上が必要です。` : `${type} usually needs at least ${min} °C.`)
+      : key === 'nozzle_temperature_range_high' && high > max
+        ? (ja() ? `${type} は通常 ${max} °C 以下で使用します。` : `${type} usually stays below ${max} °C.`)
+        : '';
   if (msg) await messageDialog(TITLE, msg);
 }
 
 async function checkAlternateExtraWall() {
   const c = effectiveConfig(getState(), 'process');
   if (!bool(c.alternate_extra_wall) || String(c.ensure_vertical_shell_thickness) !== 'ensure_all') return;
-  const msg = 'Alternate extra wall works best with "Ensure vertical shell thickness" set to Moderate instead of All.\n\nSwitch it to Moderate and turn on Alternate extra wall?';
-  if (await confirmDialog(TITLE, msg, ['Update settings', 'Keep as is'])) setOptions('process', { ensure_vertical_shell_thickness: 'ensure_moderate', alternate_extra_wall: '1' }, 'Change setting "Alternate extra wall"');
+  const msg = ja()
+    ? '交互追加ウォールを使う場合、「垂直シェル厚みを確保」は「すべて」ではなく「適度」に設定するのが推奨です。\n\n「適度」に切り替えて交互追加ウォールを有効にしますか？'
+    : 'Alternate extra wall works best with "Ensure vertical shell thickness" set to Moderate instead of All.\n\nSwitch it to Moderate and turn on Alternate extra wall?';
+  const buttons: [string, string] = ja() ? ['設定を更新', 'そのままにする'] : ['Update settings', 'Keep as is'];
+  if (await confirmDialog(TITLE, msg, buttons)) setOptions('process', { ensure_vertical_shell_thickness: 'ensure_moderate', alternate_extra_wall: '1' }, 'Change setting "Alternate extra wall"');
   else setOptions('process', { ensure_vertical_shell_thickness: 'ensure_all', alternate_extra_wall: '0' }, 'Change setting "Alternate extra wall"');
 }
 
@@ -85,13 +104,19 @@ async function checkSeamSlope() {
   const h = Number(c.layer_height), v = String(c.seam_slope_start_height ?? '0');
   const start = v.endsWith('%') ? (parseFloat(v) / 100) * h : parseFloat(v);
   if (String(c.seam_slope_type ?? 'none') === 'none' || !(start >= h)) return;
-  await messageDialog(TITLE, 'Scarf start height needs to be smaller than your layer height, so we reset it to 0.');
+  const msg = ja()
+    ? 'スカーフ開始高さは積層ピッチより小さくする必要があるため、0 にリセットしました。'
+    : 'Scarf start height needs to be smaller than your layer height, so we reset it to 0.';
+  await messageDialog(TITLE, msg);
   setOptions('process', { seam_slope_start_height: '0' }, 'Change setting "Scarf start height"');
 }
 
 async function checkVolumetricSpeed(slot: number) {
   if (!(first(effectiveConfig(getState(), 'filament', slot).filament_max_volumetric_speed) < 0.5)) return;
-  await messageDialog(TITLE, 'Max volumetric speed was too low, so we reset it to 0.5 mm³/s.');
+  const msg = ja()
+    ? '最大体積速度が低すぎるため、0.5 mm³/s にリセットしました。'
+    : 'Max volumetric speed was too low, so we reset it to 0.5 mm³/s.';
+  await messageDialog(TITLE, msg);
   setOptions('filament', { filament_max_volumetric_speed: '0.5' }, 'Change setting "Max volumetric speed"', slot);
 }
 

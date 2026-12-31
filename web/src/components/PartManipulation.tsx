@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { useLocale } from '../i18n';
 import { updateVolume, useStore, type Instance, type PlateObject, type Volume } from '../state/store';
 import { instanceMatrix, volumeBox } from '../plater/geometry';
 import { Row } from './Transform';
 
 export default function PartManipulation({ o, inst, v, local, lock }: { o: PlateObject; inst: Instance; v: Volume; local: boolean; lock: React.ReactNode }) {
+  const ja = useLocale() === 'ja';
   const uniform = useStore((s) => s.uniformScale);
   const box = volumeBox(o, inst, v);
   const centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
@@ -23,10 +25,10 @@ export default function PartManipulation({ o, inst, v, local, lock }: { o: Plate
   const none = () => undefined;
   return (
     <>
-      <Row label="Position" names="Position" values={(local ? inObject : centre).toArray()} onCommit={move} />
-      <Row label="Rotation" names="Rotation" onCommit={none} />
-      <Row label="Scale %" names="Scale" onCommit={none} action={lock} />
-      <Row label="Size mm" names="Size" values={size.toArray()} onCommit={resize} />
+      <Row label={ja ? '位置' : 'Position'} names={ja ? '位置' : 'Position'} values={(local ? inObject : centre).toArray()} onCommit={move} />
+      <Row label={ja ? '回転' : 'Rotation'} names={ja ? '回転' : 'Rotation'} onCommit={none} />
+      <Row label={ja ? '拡大縮小 %' : 'Scale %'} names={ja ? '拡大縮小' : 'Scale'} onCommit={none} action={lock} />
+      <Row label={ja ? 'サイズ mm' : 'Size mm'} names={ja ? 'サイズ' : 'Size'} values={size.toArray()} onCommit={resize} />
     </>
   );
 }

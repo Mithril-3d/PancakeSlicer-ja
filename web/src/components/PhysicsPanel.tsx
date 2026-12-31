@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocale } from '../i18n';
 import { Dropdown } from './Dropdown';
 import { ENV_DEFAULTS, MATERIALS, SURFACES, materialOf, surfaceOf, type Surface, type MaterialKey, type SimEnv, type SimInput, type SimResult } from '../preview/physics/sim';
 import type { Channel, Finding } from '../preview/physics/advice';
@@ -23,11 +24,29 @@ export const CHANNELS: { key: Channel; label: string; title: string; map: 'turbo
   { key: 'string', label: 'Stringing', title: 'String risk (%)', map: 'inferno', decimals: 0, scale: 100, travel: true },
 ];
 
+const CHANNEL_JA: Record<Channel, { label: string; title: string }> = {
+  temp: { label: 'リアルタイム温度', title: '現在温度 (°C)' },
+  thermal: { label: '熱分布', title: 'ビード下の表面温度 (°C)' },
+  warp: { label: '反り', title: 'ベッドからの浮き (mm)' },
+  curl: { label: 'カール', title: 'エッジの反り上がり (mm)' },
+  sag: { label: '垂れ下がり', title: 'たわみ (mm)' },
+  lean: { label: '揺れ', title: 'ノズル下の揺れ (mm)' },
+  crack: { label: '層間密着', title: '層剥離リスク (%)' },
+  sheen: { label: '表面光沢', title: '光沢 (%)' },
+  flow: { label: '流量', title: '押出不足 (%)' },
+  string: { label: '糸引き', title: '糸引きリスク (%)' },
+};
+
 const PLATE_KEYS: Record<string, string> = {
   'Cool Plate': 'cool_plate_temp', 'Engineering Plate': 'eng_plate_temp', 'High Temp Plate': 'hot_plate_temp', 'Textured PEI Plate': 'textured_plate_temp',
   'Supertack Plate': 'supertack_plate_temp', 'Textured Cool Plate': 'textured_cool_plate_temp',
 };
-const DRAFT_SIDES = [{ value: 0, label: 'Left' }, { value: 90, label: 'Front' }, { value: 180, label: 'Right' }, { value: 270, label: 'Back' }];
+const DRAFT_SIDES = [
+  { value: 0, label: 'Left', labelJa: '左' },
+  { value: 90, label: 'Front', labelJa: '前' },
+  { value: 180, label: 'Right', labelJa: '右' },
+  { value: 270, label: 'Back', labelJa: '後' },
+];
 
 function defaults(d: PreviewData): { env: SimEnv; detected: MaterialKey } {
   const s = getState();
@@ -254,13 +273,13 @@ export function usePhysics(d: PreviewData | null, active: boolean): Physics {
   };
 }
 
-const PRESETS: { key: string; label: string; patch: (b: SimEnv) => Partial<SimEnv> }[] = [
-  { key: 'file', label: 'From file', patch: (b) => b },
-  { key: 'door', label: 'Open-door draft', patch: () => ({ draft: 3, draftFrom: 90, draftTemp: 14 }) },
-  { key: 'aux', label: 'Aux fan blast', patch: () => ({ aux: 1, auxFrom: 180 }) },
-  { key: 'chamber', label: 'Heated chamber + RSCS', patch: () => ({ chamber: 55, circ: 1, exhaust: 0 }) },
-  { key: 'slinger', label: 'Bed-slinger high accel', patch: () => ({ kin: 'slinger', accel: 12000 }) },
-  { key: 'nofan', label: 'No part cooling', patch: () => ({ partFan: 0 }) },
+const PRESETS: { key: string; label: string; labelJa: string; patch: (b: SimEnv) => Partial<SimEnv> }[] = [
+  { key: 'file', label: 'From file', labelJa: 'ファイルから', patch: (b) => b },
+  { key: 'door', label: 'Open-door draft', labelJa: 'ドア開放時の隙間風', patch: () => ({ draft: 3, draftFrom: 90, draftTemp: 14 }) },
+  { key: 'aux', label: 'Aux fan blast', labelJa: '補助ファン強風', patch: () => ({ aux: 1, auxFrom: 180 }) },
+  { key: 'chamber', label: 'Heated chamber + RSCS', labelJa: '加熱チャンバー + 循環', patch: () => ({ chamber: 55, circ: 1, exhaust: 0 }) },
+  { key: 'slinger', label: 'Bed-slinger high accel', labelJa: 'ベッドスリンガー高加速度', patch: () => ({ kin: 'slinger', accel: 12000 }) },
+  { key: 'nofan', label: 'No part cooling', labelJa: 'パーツ冷却なし', patch: () => ({ partFan: 0 }) },
 ];
 
 const change = (a: string, b: string) => {
@@ -292,74 +311,76 @@ function apply(f: Finding, fixId: string) {
 }
 
 export function PhysicsKey({ p }: { p: Physics }) {
+  const ja = useLocale() === 'ja';
   const [preset, setPreset] = useState('file');
   const ch = CHANNELS.find((c) => c.key === p.channel)!;
   const rows = p.scale ? [0, 0.2, 0.4, 0.6, 0.8, 1].reverse().map((t) => ({ t, v: (p.scale![0] + t * (p.scale![1] - p.scale![0])) * ch.scale })) : [];
   const s = p.result?.stats;
+  const draftSideOptions = DRAFT_SIDES.map((d) => ({ value: d.value, label: ja ? d.labelJa : d.label }));
   return (
     <div className="ph">
-      <Dropdown className="lg-np-by" aria-label="Physics field" value={p.channel} onValueChange={(v) => p.setChannel(v as Channel)} options={CHANNELS.map((c) => ({ value: c.key, label: c.label }))} />
-      <div className="lg-sec">{ch.title}</div>
+      <Dropdown className="lg-np-by" aria-label={ja ? '物理フィールド' : 'Physics field'} value={p.channel} onValueChange={(v) => p.setChannel(v as Channel)} options={CHANNELS.map((c) => ({ value: c.key, label: ja ? CHANNEL_JA[c.key].label : c.label }))} />
+      <div className="lg-sec">{ja ? CHANNEL_JA[ch.key].title : ch.title}</div>
       <div className="lg-scale">
         {rows.map((r, k) => (
           <div className="lg-row" key={k}><span className="lg-swatch" style={{ background: css(physicsColor(ch.map, r.t)) }} /><span className="lg-num">{r.v.toFixed(ch.decimals)}</span></div>
         ))}
       </div>
-      <div className="lg-sec">Conditions</div>
+      <div className="lg-sec">{ja ? '条件' : 'Conditions'}</div>
       <div className="ph-env">
         <label className="ph-slider">
-          <span className="ph-slider-k">Setup</span>
-          <Dropdown className="ph-drop" aria-label="Setup" value={preset} onValueChange={(v) => {
+          <span className="ph-slider-k">{ja ? 'プリセット' : 'Setup'}</span>
+          <Dropdown className="ph-drop" aria-label={ja ? 'プリセット' : 'Setup'} value={preset} onValueChange={(v) => {
             setPreset(v);
             const b = p.base;
             if (!b) return;
             p.setEnv({ ...b, ...PRESETS.find((x) => x.key === v)!.patch(b) });
-          }} options={PRESETS.map((x) => ({ value: x.key, label: x.label }))} />
+          }} options={PRESETS.map((x) => ({ value: x.key, label: ja ? x.labelJa : x.label }))} />
         </label>
         <label className="ph-slider">
-          <span className="ph-slider-k">Material</span>
-          <Dropdown className="ph-drop" aria-label="Material" value={p.env.material} onValueChange={(v) => p.setEnv({ material: v as MaterialKey })} options={Object.keys(MATERIALS).map((m) => ({ value: m, label: m }))} />
+          <span className="ph-slider-k">{ja ? '素材' : 'Material'}</span>
+          <Dropdown className="ph-drop" aria-label={ja ? '素材' : 'Material'} value={p.env.material} onValueChange={(v) => p.setEnv({ material: v as MaterialKey })} options={Object.keys(MATERIALS).map((m) => ({ value: m, label: m }))} />
         </label>
-        <Slider label="Bed" value={p.env.bed} min={20} max={120} step={5} unit="°C" onChange={(v) => p.setEnv({ bed: v })} />
-        <Slider label="Chamber" value={p.env.chamber} min={15} max={80} step={5} unit="°C" onChange={(v) => p.setEnv({ chamber: v })} />
-        <Slider label="Draft" value={p.env.draft} min={0} max={5} step={0.5} unit="m/s" onChange={(v) => p.setEnv({ draft: v })} />
+        <Slider label={ja ? 'ベッド' : 'Bed'} value={p.env.bed} min={20} max={120} step={5} unit="°C" onChange={(v) => p.setEnv({ bed: v })} />
+        <Slider label={ja ? 'チャンバー' : 'Chamber'} value={p.env.chamber} min={15} max={80} step={5} unit="°C" onChange={(v) => p.setEnv({ chamber: v })} />
+        <Slider label={ja ? '気流' : 'Draft'} value={p.env.draft} min={0} max={5} step={0.5} unit="m/s" onChange={(v) => p.setEnv({ draft: v })} />
         <label className="ph-slider">
-          <span className="ph-slider-k">Draft from</span>
-          <Dropdown className="ph-drop" aria-label="Draft from" value={p.env.draftFrom} onValueChange={(v) => p.setEnv({ draftFrom: Number(v) })} options={DRAFT_SIDES} disabled={p.env.draft === 0} />
+          <span className="ph-slider-k">{ja ? '気流の方向' : 'Draft from'}</span>
+          <Dropdown className="ph-drop" aria-label={ja ? '気流の方向' : 'Draft from'} value={p.env.draftFrom} onValueChange={(v) => p.setEnv({ draftFrom: Number(v) })} options={draftSideOptions} disabled={p.env.draft === 0} />
         </label>
-        <Slider label="Draft air" value={p.env.draftTemp} min={0} max={40} step={1} unit="°C" onChange={(v) => p.setEnv({ draftTemp: v })} />
+        <Slider label={ja ? '気流温度' : 'Draft air'} value={p.env.draftTemp} min={0} max={40} step={1} unit="°C" onChange={(v) => p.setEnv({ draftTemp: v })} />
         <label className="ph-slider">
-          <span className="ph-slider-k">Bed surface</span>
-          <Dropdown className="ph-drop" aria-label="Bed surface" value={p.env.surface} onValueChange={(v) => p.setEnv({ surface: v as Surface })} options={SURFACES.map((x) => ({ value: x.key, label: x.label }))} />
+          <span className="ph-slider-k">{ja ? 'ベッド表面' : 'Bed surface'}</span>
+          <Dropdown className="ph-drop" aria-label={ja ? 'ベッド表面' : 'Bed surface'} value={p.env.surface} onValueChange={(v) => p.setEnv({ surface: v as Surface })} options={SURFACES.map((x) => ({ value: x.key, label: x.label }))} />
         </label>
       </div>
       <details className="lg-fold ph-fold">
-        <summary>Airflow and motion</summary>
+        <summary>{ja ? 'エアフローと動作' : 'Airflow and motion'}</summary>
         <div className="ph-env">
-          <Slider label="Part fan" value={Math.round(p.env.partFan * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ partFan: v / 100 })} />
-          <Slider label="Aux fan" value={Math.round(p.env.aux * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ aux: v / 100 })} />
+          <Slider label={ja ? 'パーツ冷却ファン' : 'Part fan'} value={Math.round(p.env.partFan * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ partFan: v / 100 })} />
+          <Slider label={ja ? '補助ファン' : 'Aux fan'} value={Math.round(p.env.aux * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ aux: v / 100 })} />
           <label className="ph-slider">
-            <span className="ph-slider-k">Aux from</span>
-            <Dropdown className="ph-drop" aria-label="Aux from" value={p.env.auxFrom} onValueChange={(v) => p.setEnv({ auxFrom: Number(v) })} options={DRAFT_SIDES} disabled={p.env.aux === 0} />
+            <span className="ph-slider-k">{ja ? '補助ファンの方向' : 'Aux from'}</span>
+            <Dropdown className="ph-drop" aria-label={ja ? '補助ファンの方向' : 'Aux from'} value={p.env.auxFrom} onValueChange={(v) => p.setEnv({ auxFrom: Number(v) })} options={draftSideOptions} disabled={p.env.aux === 0} />
           </label>
-          <Slider label="Chamber fan" value={Math.round(p.env.circ * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ circ: v / 100 })} />
-          <Slider label="Exhaust" value={Math.round(p.env.exhaust * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ exhaust: v / 100 })} />
+          <Slider label={ja ? 'チャンバーファン' : 'Chamber fan'} value={Math.round(p.env.circ * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ circ: v / 100 })} />
+          <Slider label={ja ? '排気ファン' : 'Exhaust'} value={Math.round(p.env.exhaust * 100)} min={0} max={100} step={10} unit="%" onChange={(v) => p.setEnv({ exhaust: v / 100 })} />
           <label className="ph-slider">
-            <span className="ph-slider-k">Motion</span>
-            <Dropdown className="ph-drop" aria-label="Motion" value={p.env.kin} onValueChange={(v) => p.setEnv({ kin: v as SimEnv['kin'] })} options={[{ value: 'corexy', label: 'CoreXY, fixed bed' }, { value: 'slinger', label: 'Bed-slinger' }]} />
+            <span className="ph-slider-k">{ja ? '動作方式' : 'Motion'}</span>
+            <Dropdown className="ph-drop" aria-label={ja ? '動作方式' : 'Motion'} value={p.env.kin} onValueChange={(v) => p.setEnv({ kin: v as SimEnv['kin'] })} options={[{ value: 'corexy', label: ja ? 'CoreXY（固定ベッド）' : 'CoreXY, fixed bed' }, { value: 'slinger', label: ja ? 'ベッドスリンガー' : 'Bed-slinger' }]} />
           </label>
-          <Slider label="Accel" value={p.env.accel} min={1000} max={20000} step={500} unit="mm/s²" onChange={(v) => p.setEnv({ accel: v })} />
+          <Slider label={ja ? '加速度' : 'Accel'} value={p.env.accel} min={1000} max={20000} step={500} unit="mm/s²" onChange={(v) => p.setEnv({ accel: v })} />
         </div>
       </details>
       <div className="ph-env">
         <label className="ph-slider">
-          <span className="ph-slider-k">Deform</span>
-          <Dropdown className="ph-drop" aria-label="Deform" value={p.deform} onValueChange={(v) => p.setDeform(Number(v))} options={[{ value: 0, label: 'Off' }, { value: 1, label: '1×' }, { value: 5, label: '5×' }, { value: 20, label: '20×' }]} />
+          <span className="ph-slider-k">{ja ? '変形表示' : 'Deform'}</span>
+          <Dropdown className="ph-drop" aria-label={ja ? '変形表示' : 'Deform'} value={p.deform} onValueChange={(v) => p.setDeform(Number(v))} options={[{ value: 0, label: ja ? 'オフ' : 'Off' }, { value: 1, label: '1×' }, { value: 5, label: '5×' }, { value: 20, label: '20×' }]} />
         </label>
       </div>
-      <div className="lg-sec">Findings</div>
-      {!p.result && <div className="lg-row lg-dim">Simulating…</div>}
-      {p.result && !p.findings.length && <div className="lg-row lg-dim">No defects predicted</div>}
+      <div className="lg-sec">{ja ? '検出結果' : 'Findings'}</div>
+      {!p.result && <div className="lg-row lg-dim">{ja ? 'シミュレーション中…' : 'Simulating…'}</div>}
+      {p.result && !p.findings.length && <div className="lg-row lg-dim">{ja ? '欠陥は予測されませんでした' : 'No defects predicted'}</div>}
       {p.findings.map((f) => (
         <div className="ph-finding" key={f.id}>
           <button type="button" className="ph-title" onClick={() => p.setChannel(f.channel)}>{f.title}</button>
@@ -372,15 +393,15 @@ export function PhysicsKey({ p }: { p: Physics }) {
                 <span className="ph-fix-label">{fix.label}</span>
                 <span className={o ? (o.better ? 'ph-fix-out good' : 'ph-fix-out') : 'ph-fix-out lg-dim'}>{o ? change(o.before, o.after) : '…'}</span>
                 <span className="ph-fix-act">
-                  <button type="button" className="btn small" aria-pressed={p.show === key} disabled={!o} onClick={() => { p.setChannel(f.channel); p.setShow(p.show === key ? null : key); }}>{p.show === key ? 'Before' : 'After'}</button>
-                  {fix.edits && <button type="button" className="btn small" onClick={() => apply(f, fix.id)}>Apply</button>}
+                  <button type="button" className="btn small" aria-pressed={p.show === key} disabled={!o} onClick={() => { p.setChannel(f.channel); p.setShow(p.show === key ? null : key); }}>{p.show === key ? (ja ? '適用前' : 'Before') : (ja ? '適用後' : 'After')}</button>
+                  {fix.edits && <button type="button" className="btn small" onClick={() => apply(f, fix.id)}>{ja ? '適用' : 'Apply'}</button>}
                 </span>
               </div>
             );
           })}
         </div>
       ))}
-      {s && <div className="lg-perf">{(s.ms / 1000).toFixed(2)} s, {(s.voxels / 1000).toFixed(0)}k cells at {s.dx.toFixed(1)} × {s.dz.toFixed(2)} mm{p.busy ? ', checking fixes' : ''}</div>}
+      {s && <div className="lg-perf">{ja ? `${(s.ms / 1000).toFixed(2)} 秒, ${(s.voxels / 1000).toFixed(0)}k セル (${s.dx.toFixed(1)} × ${s.dz.toFixed(2)} mm)${p.busy ? '、修正案を検証中' : ''}` : `${(s.ms / 1000).toFixed(2)} s, ${(s.voxels / 1000).toFixed(0)}k cells at ${s.dx.toFixed(1)} × ${s.dz.toFixed(2)} mm${p.busy ? ', checking fixes' : ''}`}</div>}
     </div>
   );
 }

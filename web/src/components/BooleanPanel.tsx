@@ -1,12 +1,14 @@
 import { Check } from './Check';
 import { Dropdown } from './Dropdown';
 import { useState } from 'react';
+import { useLocale } from '../i18n';
 import { useStore } from '../state/store';
 import { meshBoolean, type BooleanOp, type PartKey } from '../plater/meshBoolean';
 
-const OPS: [BooleanOp, string][] = [['union', 'Union'], ['difference', 'Difference'], ['intersection', 'Intersection']];
+const OPS: [BooleanOp, string, string][] = [['union', 'Union', '結合'], ['difference', 'Difference', '差分'], ['intersection', 'Intersection', '交差']];
 
 export default function BooleanPanel() {
+  const ja = useLocale() === 'ja';
   const o = useStore((s) => s.objects.find((x) => x.id === s.selected?.object));
   const busy = useStore((s) => s.loading === 'Mesh Boolean');
   const [op, setOp] = useState<BooleanOp>('union');
@@ -24,17 +26,18 @@ export default function BooleanPanel() {
     </label>
   );
   const ready = second !== undefined && !busy;
-  const label = OPS.find(([k]) => k === op)![1];
+  const found = OPS.find(([k]) => k === op)!;
+  const label = ja ? found[2] : found[1];
   return (
     <div className="manip-panel brim-ears">
-      <div className="manip-title">Mesh Boolean</div>
+      <div className="manip-title">{ja ? 'メッシュブーリアン' : 'Mesh Boolean'}</div>
       <div className="cut-joint-buttons" role="tablist">
-        {OPS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={op === k} className={`btn ${op === k ? 'primary' : ''}`} onClick={() => setOp(k)}>{name}</button>)}
+        {OPS.map(([k, en, jp]) => <button key={k} type="button" role="tab" aria-selected={op === k} className={`btn ${op === k ? 'primary' : ''}`} onClick={() => setOp(k)}>{ja ? jp : en}</button>)}
       </div>
-      {pick(op === 'difference' ? 'Subtract from' : 'Part 1', first, setA)}
-      {second !== undefined && pick(op === 'difference' ? 'Subtract with' : 'Part 2', second, setB)}
+      {pick(op === 'difference' ? (ja ? '差し引き元' : 'Subtract from') : (ja ? 'パーツ 1' : 'Part 1'), first, setA)}
+      {second !== undefined && pick(op === 'difference' ? (ja ? '差し引くパーツ' : 'Subtract with') : (ja ? 'パーツ 2' : 'Part 2'), second, setB)}
       {op !== 'union' && (
-        <label className="prefs-row cut-joint-row"><span>Delete input</span>
+        <label className="prefs-row cut-joint-row"><span>{ja ? '元のパーツを削除' : 'Delete input'}</span>
           <Check checked={del[op]} onCheckedChange={(next) => setDel({ ...del, [op]: next })} />
         </label>
       )}

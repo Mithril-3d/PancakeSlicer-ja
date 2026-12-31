@@ -22,6 +22,7 @@ import { Caret } from '../components/Caret';
 import { createPortal } from 'react-dom';
 import { usePhoneSheet } from '../workspace-sheet';
 import { Sep } from '../separator';
+import { getLocale, useLocale } from '../i18n';
 
 const noCommands: readonly Readonly<ProjectCommandStatus>[] = Object.freeze([]);
 const noSubscribe = () => () => {};
@@ -30,22 +31,23 @@ type ProjectUndo = {id:string;name:string;run:()=>Promise<void>};
 const projectUndos = new Map<string,ProjectUndo>();
 const trashRestores = new Map<string,number|undefined>();
 const commandVerb = {rename:'Rename',duplicate:'Duplicate',archive:'Delete',restore:'Restore'};
+const commandVerbJa = {rename:'名前を変更',duplicate:'複製',archive:'削除',restore:'復元'};
 
 type ProjectMeta = ListedProject;
 type Place = {kind:'home'|'recent'|'favorites'|'unsorted'|'trash'} | {kind:'folder';id:string};
 type Sort = 'edited'|'name'|'objects';
 type View = 'grid'|'list';
-const PLACES = [{kind:'home',label:'Home'},{kind:'recent',label:'Recent'},{kind:'favorites',label:'Favorites'},{kind:'unsorted',label:'Unsorted'}] as const;
-const SORTS = [{value:'edited',label:'Last edited'},{value:'name',label:'Name'},{value:'objects',label:'Objects'}] as const;
+const PLACES = [{kind:'home',label:'Home',ja:'ホーム'},{kind:'recent',label:'Recent',ja:'最近'},{kind:'favorites',label:'Favorites',ja:'お気に入り'},{kind:'unsorted',label:'Unsorted',ja:'未分類'}] as const;
+const SORTS = [{value:'edited',label:'Last edited',ja:'最終編集日'},{value:'name',label:'Name',ja:'名前'},{value:'objects',label:'Objects',ja:'オブジェクト数'}] as const;
 const RECENT_MS = 7 * 86400_000, HOME_RECENT = 18;
 const DRAG = 'application/x-orca-projects', FOLDER_DRAG = 'application/x-orca-folder';
 let lastPlace: Place = {kind:'home'};
 const collapsed = new Set<string>();
 
-const objects = (n: number) => `${n} ${n===1?'object':'objects'}`;
+const objects = (n: number, ja: boolean) => ja ? `${n} 個のオブジェクト` : `${n} ${n===1?'object':'objects'}`;
 const count = (n: number, one: string, many: string) => `${n} ${n===1?one:many}`;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-const names = (list: readonly {name:string}[]) => list.length <= 5 ? list.map(p=>p.name).join('\n') : `${list.slice(0,5).map(p=>p.name).join('\n')}\n+${list.length-5} more`;
+const names = (list: readonly {name:string}[], ja: boolean) => list.length <= 5 ? list.map(p=>p.name).join('\n') : `${list.slice(0,5).map(p=>p.name).join('\n')}\n${ja ? `他 ${list.length-5} 件` : `+${list.length-5} more`}`;
 const sorters: Record<Sort,(a:ProjectMeta,b:ProjectMeta)=>number> = {
   edited: (a,b)=>b.savedAt-a.savedAt,
   name: (a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}) || b.savedAt-a.savedAt,
@@ -53,25 +55,28 @@ const sorters: Record<Sort,(a:ProjectMeta,b:ProjectMeta)=>number> = {
 };
 
 async function exportProject(p:ProjectMeta) {
-  if(!await confirmDialog('Export 3MF',`Open “${p.name}” and export it?`,['Export','Cancel']))return;
-  try {const flow=await import('../flow/project');await flow.openProject(p.id);if(flow.project.get().context.id!==p.id || ['missing','failed','opening'].includes(flow.project.get().value))throw new Error('Oops! We couldn\'t open that project.');await (await import('../actions')).saveProject();}
+  const ja = getLocale() === 'ja';
+  if(!await confirmDialog(ja ? '3MFをエクスポート' : 'Export 3MF',ja ? `「${p.name}」を開いてエクスポートしますか？` : `Open “${p.name}” and export it?`,ja ? ['エクスポート','キャンセル'] : ['Export','Cancel']))return;
+  try {const flow=await import('../flow/project');await flow.openProject(p.id);if(flow.project.get().context.id!==p.id || ['missing','failed','opening'].includes(flow.project.get().value))throw new Error(ja ? 'プロジェクトを開けませんでした。' : 'Oops! We couldn\'t open that project.');await (await import('../actions')).saveProject();}
   catch(error){toast('export_failed', { detail: message(error) });}
 }
 
 function Thumb({p}:{p:ProjectMeta}) {
+  const ja = useLocale() === 'ja';
   return p.thumbnail && p.objects > 0 ? <img src={p.thumbnail} alt="" draggable={false} loading="lazy" decoding="async"/>
-    : <span className="pj-thumb-empty">{p.objects > 0 ? 'No preview' : 'Empty'}</span>;
+    : <span className="pj-thumb-empty">{p.objects > 0 ? (ja ? 'プレビューなし' : 'No preview') : (ja ? '空' : 'Empty')}</span>;
 }
 const Dots = () => <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>;
 function FolderName({f,editing,done}:{f:Folder;editing:boolean;done(name:string|null):void}) {
+  const ja = useLocale() === 'ja';
   const settled=useRef(false);
   useEffect(()=>{if(editing)settled.current=false;},[editing]);
   const finish=(name:string|null)=>{if(settled.current)return;settled.current=true;done(name);};
   const [length,setLength]=useState(f.name.length),tooLong=length>FOLDER_NAME_MAX,errorId=useId();
-  return editing ? <span className="pj-folder-edit"><input className="text pj-folder-input" autoFocus defaultValue={f.name} aria-label="Folder name" aria-invalid={tooLong} aria-describedby={tooLong?errorId:undefined}
+  return editing ? <span className="pj-folder-edit"><input className="text pj-folder-input" autoFocus defaultValue={f.name} aria-label={ja ? 'フォルダー名' : 'Folder name'} aria-invalid={tooLong} aria-describedby={tooLong?errorId:undefined}
     onFocus={e=>e.currentTarget.select()} onClick={e=>e.stopPropagation()} onChange={e=>setLength(e.currentTarget.value.trim().length)}
     onBlur={e=>finish(tooLong?null:e.currentTarget.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){if(!tooLong)finish(e.currentTarget.value);}else if(e.key==='Escape')finish(null);}}/>
-    {tooLong && <span className="control-error" id={errorId} role="status">Keep the name to {FOLDER_NAME_MAX} characters (now {length}).</span>}</span> : <span className="pj-name">{f.name}</span>;
+    {tooLong && <span className="control-error" id={errorId} role="status">{ja ? `名前は ${FOLDER_NAME_MAX} 文字以内にしてください（現在 ${length} 文字）。` : `Keep the name to ${FOLDER_NAME_MAX} characters (now ${length}).`}</span>}</span> : <span className="pj-name">{f.name}</span>;
 }
 function Star({on}:{on:boolean}) {
   return <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" fill={on?'currentColor':'none'} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>;
@@ -81,8 +86,9 @@ function Item({p,view,trash,current,selected,selecting,focused,favorite,canFavor
   p:ProjectMeta;view:View;trash:boolean;current:boolean;selected:boolean;selecting:boolean;focused:boolean;favorite:boolean;canFavorite:boolean;renaming:boolean;blocked:boolean;folder?:string;
   setRenaming(on:boolean):void;select(event:SelectionEvent):void;onMenu(at:{x:number;y:number}):void;onFavorite():void;onRestore():void;onDrag(e:DragEvent):void;onDragEnd():void;
 }) {
+  const ja = useLocale() === 'ja';
   const committed=useRef(false),[renameError,setRenameError]=useState<string|null>(null);
-  const commit=async(name:string)=>{if(committed.current)return;if(!name.trim()){setRenameError('Give it a name!');return;}if(name.trim()===p.name){setRenaming(false);return;}committed.current=true;setRenameError(null);setRenaming(false);try{await (await import('../flow/project')).renameProject(p.id,name.trim());}catch(error){setRenameError(message(error));committed.current=false;}};
+  const commit=async(name:string)=>{if(committed.current)return;if(!name.trim()){setRenameError(ja ? '名前を入力してください。' : 'Give it a name!');return;}if(name.trim()===p.name){setRenaming(false);return;}committed.current=true;setRenameError(null);setRenaming(false);try{await (await import('../flow/project')).renameProject(p.id,name.trim());}catch(error){setRenameError(message(error));committed.current=false;}};
   useEffect(()=>{if(renaming)committed.current=false;},[renaming]);
   const click=(e:MouseEvent<HTMLElement>)=>{
     if(renaming || (e.target as Element).closest('button,input,.pj-check'))return;
@@ -93,17 +99,17 @@ function Item({p,view,trash,current,selected,selecting,focused,favorite,canFavor
   };
   const more=(e:MouseEvent<HTMLButtonElement>)=>{const r=e.currentTarget.getBoundingClientRect();onMenu({x:r.left,y:r.bottom+2});};
   const name=renaming
-    ? <input className="text pj-rename" disabled={blocked} autoFocus defaultValue={p.name} aria-label="Project name" onClick={e=>e.stopPropagation()} onFocus={e=>e.currentTarget.select()} onBlur={e=>commit(e.currentTarget.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')commit(e.currentTarget.value);else if(e.key==='Escape'){committed.current=true;setRenaming(false);}}}/>
+    ? <input className="text pj-rename" disabled={blocked} autoFocus defaultValue={p.name} aria-label={ja ? 'プロジェクト名' : 'Project name'} onClick={e=>e.stopPropagation()} onFocus={e=>e.currentTarget.select()} onBlur={e=>commit(e.currentTarget.value)} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')commit(e.currentTarget.value);else if(e.key==='Escape'){committed.current=true;setRenaming(false);}}}/>
     : <span className="pj-name">{p.name}</span>;
-  const check=!trash && <span className="pj-check"><Check checked={selected} aria-label={`Select ${p.name}`} onCheckedChange={()=>select({type:'CLICK',key:p.id,toggle:true})}/></span>;
+  const check=!trash && <span className="pj-check"><Check checked={selected} aria-label={ja ? `${p.name} を選択` : `Select ${p.name}`} onCheckedChange={()=>select({type:'CLICK',key:p.id,toggle:true})}/></span>;
   const actions=trash
-    ? <button type="button" className="btn pj-restore" disabled={blocked} onClick={onRestore}>Restore</button>
+    ? <button type="button" className="btn pj-restore" disabled={blocked} onClick={onRestore}>{ja ? '復元' : 'Restore'}</button>
     : <>
-      <button type="button" className={`icon-btn pj-icon pj-fav${favorite?' on':''}`} aria-label="Favorite" aria-pressed={favorite} disabled={!canFavorite} onClick={onFavorite}><Star on={favorite}/></button>
-      <button type="button" className="icon-btn pj-icon" aria-label={`Actions for ${p.name}`} aria-haspopup="menu" onClick={more}><Dots/></button>
+      <button type="button" className={`icon-btn pj-icon pj-fav${favorite?' on':''}`} aria-label={ja ? 'お気に入り' : 'Favorite'} aria-pressed={favorite} disabled={!canFavorite} onClick={onFavorite}><Star on={favorite}/></button>
+      <button type="button" className="icon-btn pj-icon" aria-label={ja ? `${p.name} の操作` : `Actions for ${p.name}`} aria-haspopup="menu" onClick={more}><Dots/></button>
     </>;
   const time=<time dateTime={p.savedAt?new Date(p.savedAt).toISOString():undefined}>{edited(p.savedAt)}</time>;
-  const details=<span className="pj-sub">{current && <span className="pj-open">Open</span>}{folder!==undefined && <span>{folder}</span>}<span className="pj-count">{objects(p.objects)}</span>{time}</span>;
+  const details=<span className="pj-sub">{current && <span className="pj-open">{ja ? '開いています' : 'Open'}</span>}{folder!==undefined && <span>{folder}</span>}<span className="pj-count">{objects(p.objects, ja)}</span>{time}</span>;
   return <div className={`pj-item${trash?' trash':''}${current?' current':''}${selected?' selected':''}${selecting?' selecting':''}`} role="row" tabIndex={focused?0:-1} data-id={p.id} aria-label={p.name} aria-selected={trash?undefined:selected} aria-current={current || undefined}
     draggable={!trash && !renaming} onDragStart={onDrag} onDragEnd={onDragEnd} onClick={click} onContextMenu={e=>{if(trash || renaming)return;e.preventDefault();if(!selected)select({type:'CLICK',key:p.id});onMenu({x:e.clientX,y:e.clientY});}}>
     {view==='grid' ? <>
@@ -111,8 +117,8 @@ function Item({p,view,trash,current,selected,selecting,focused,favorite,canFavor
       <div className="pj-meta" role="gridcell">{name}{renameError ? <span className="pj-rename-error" role="alert">{renameError}</span> : details}</div>
     </> : <>
       <div className="pj-cell pj-lead" role="gridcell">{check}<span className="pj-mini"><Thumb p={p}/></span></div>
-      <div className="pj-cell pj-title" role="gridcell">{name}{renameError && <span className="pj-rename-error" role="alert">{renameError}</span>}{(current || folder!==undefined) && <span className="pj-sub">{current && <span className="pj-open">Open</span>}{folder!==undefined && <span>{folder}</span>}</span>}</div>
-      <div className="pj-cell pj-col-objects" role="gridcell">{objects(p.objects)}</div>
+      <div className="pj-cell pj-title" role="gridcell">{name}{renameError && <span className="pj-rename-error" role="alert">{renameError}</span>}{(current || folder!==undefined) && <span className="pj-sub">{current && <span className="pj-open">{ja ? '開いています' : 'Open'}</span>}{folder!==undefined && <span>{folder}</span>}</span>}</div>
+      <div className="pj-cell pj-col-objects" role="gridcell">{objects(p.objects, ja)}</div>
       <div className="pj-cell pj-col-edited" role="gridcell">{time}</div>
       <div className="pj-cell pj-row-actions" role="gridcell" onClick={e=>e.stopPropagation()}>{actions}</div>
     </>}
@@ -122,15 +128,19 @@ function Item({p,view,trash,current,selected,selecting,focused,favorite,canFavor
 class Boundary extends Component<{children:ReactNode},{failed:boolean}> {
   state={failed:false};static getDerivedStateFromError(){return {failed:true};}
   componentDidCatch(error:unknown){console.warn('Projects',error);}
-  render(){return this.state.failed ? <div className="projects"><div className="pj-empty" role="alert"><strong>Projects unavailable</strong><button type="button" className="btn" onClick={()=>{refreshProjects();this.setState({failed:false});}}>Retry</button></div></div> : this.props.children;}
+  render(){
+    const ja = getLocale() === 'ja';
+    return this.state.failed ? <div className="projects"><div className="pj-empty" role="alert"><strong>{ja ? 'プロジェクトを利用できません' : 'Projects unavailable'}</strong><button type="button" className="btn" onClick={()=>{refreshProjects();this.setState({failed:false});}}>{ja ? '再試行' : 'Retry'}</button></div></div> : this.props.children;
+  }
 }
 function ProjectsSkeleton({ view, home }: { view: string; home: boolean }) {
+  const ja = useLocale() === 'ja';
   const count = bootProjects(), rows = Array.from({ length: Math.min(count ?? Infinity, view === 'list' ? 8 : 12) }, (_, i) => i);
   const folders = home ? [...bootFolders()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })) : [];
-  return <div className="pj-scroll" role="status" aria-busy="true" aria-label="Loading projects">
+  return <div className="pj-scroll" role="status" aria-busy="true" aria-label={ja ? 'プロジェクトを読み込み中' : 'Loading projects'}>
     {folders.length > 0 && <div className="pj-tiles" aria-hidden="true">{folders.map((name, i) => <div key={i} className="pj-tile"><button type="button" className="pj-tile-open" disabled tabIndex={-1}><span className="pj-tile-text">
-      <HeldText className="pj-name" text={name}/><HeldText className="pj-sub" text="0 projects"/></span></button><button type="button" className="icon-btn pj-icon" disabled tabIndex={-1}/></div>)}</div>}
-    {home && rows.length > 0 && <div className="pj-section"><h2>Recent</h2><button type="button" className="link" disabled tabIndex={-1}>Show all</button></div>}
+      <HeldText className="pj-name" text={name}/><HeldText className="pj-sub" text={ja ? '0 件のプロジェクト' : '0 projects'}/></span></button><button type="button" className="icon-btn pj-icon" disabled tabIndex={-1}/></div>)}</div>}
+    {home && rows.length > 0 && <div className="pj-section"><h2>{ja ? '最近' : 'Recent'}</h2><button type="button" className="link" disabled tabIndex={-1}>{ja ? 'すべて表示' : 'Show all'}</button></div>}
     {view === 'list'
       ? <div className="pj-list">{rows.map((i) => <div key={i} className="pj-item pj-skel"><span className="pj-cell"><span className="pj-mini"><Skeleton block width="100%" height="100%"/></span></span>
           <span className="pj-cell pj-title"><Skeleton width="50%" height={12}/></span><span className="pj-cell"><Skeleton width={48} height={10}/></span><span className="pj-cell"><Skeleton width={72} height={10}/></span><span/></div>)}</div>
@@ -142,6 +152,7 @@ function ProjectsSkeleton({ view, home }: { view: string; home: boolean }) {
 export default function ProjectsView(){return <Boundary><Projects/></Boundary>;}
 
 function Projects() {
+  const ja = useLocale() === 'ja';
   const list=useProjects(),current=useProject(s=>s.context.id),status=useSyncExternalStore(subscribeProjectList,projectListSnapshot);
   const [storage,setStorage]=useState<ProjectStore|null>(null);
   useEffect(()=>{let active=true;void projectStore().then(store=>{if(active)setStorage(store);});return()=>{active=false;};},[status.state==='ready']);
@@ -161,12 +172,12 @@ function Projects() {
   const phone=usePhoneSheet(),[slot,setSlot]=useState<HTMLElement|null>(null);
   useEffect(()=>setSlot(document.getElementById('topbar-slot')),[phone]);
   const barActions=<>
-    <div className="seg pj-view" role="group" aria-label="View">
-      <button type="button" aria-pressed={view==='grid'} aria-label="Grid" onClick={()=>savePreferences({'projects.view':'grid'})}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" fill="currentColor"/></svg></button>
-      <button type="button" aria-pressed={view==='list'} aria-label="List" onClick={()=>savePreferences({'projects.view':'list'})}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z" fill="currentColor"/></svg></button>
+    <div className="seg pj-view" role="group" aria-label={ja ? '表示' : 'View'}>
+      <button type="button" aria-pressed={view==='grid'} aria-label={ja ? 'グリッド' : 'Grid'} onClick={()=>savePreferences({'projects.view':'grid'})}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" fill="currentColor"/></svg></button>
+      <button type="button" aria-pressed={view==='list'} aria-label={ja ? 'リスト' : 'List'} onClick={()=>savePreferences({'projects.view':'list'})}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z" fill="currentColor"/></svg></button>
     </div>
-    <button type="button" className="btn" onClick={fileVerbs.import}>Import</button>
-    <button type="button" className="btn-primary" onClick={fileVerbs.new}>New project</button>
+    <button type="button" className="btn" onClick={fileVerbs.import}>{ja ? 'インポート' : 'Import'}</button>
+    <button type="button" className="btn-primary" onClick={fileVerbs.new}>{ja ? '新規プロジェクト' : 'New project'}</button>
   </>;
   const go=(next:Place)=>{lastPlace=next;setPlaceState(next);setRenaming(null);setMenu(null);setProjectsQuery('');closeRail();};
   const inTrash=place.kind==='trash',placeFolder=place.kind==='folder'?folders.find(f=>f.id===place.id):undefined;
@@ -193,7 +204,7 @@ function Projects() {
     return all.filter(p=>place.kind==='recent'?now-p.savedAt<RECENT_MS:place.kind==='favorites'?favorites.has(p.id):place.kind==='unsorted'?!folderOf(p):place.kind==='folder' && folderOf(p)===place.id).sort(sorters[sort]);
   },[list,trash,place,inTrash,searching,q,sort,favoriteKey,known]);
   const subfolders=searching?folders.filter(f=>f.name.toLocaleLowerCase().includes(q)):place.kind==='home'?childFolders(folders,null):placeFolder?childFolders(folders,placeFolder.id):[];
-  const folderName=(p:ProjectMeta)=>{const f=folderOf(p);return f?folders.find(x=>x.id===f)!.name:'Unsorted';};
+  const folderName=(p:ProjectMeta)=>{const f=folderOf(p);return f?folders.find(x=>x.id===f)!.name:(ja ? '未分類' : 'Unsorted');};
   const visible=useMemo(()=>inTrash?[]:shown.map(p=>p.id),[shown,inTrash]);
   const [raw,setSelection]=useState(()=>createSelection('projects',visible)),selection=useMemo(()=>reduceSelection(raw,{type:'SYNC',scope:'projects',visible}),[raw,visible]);
   const latest=useRef(selection);latest.current=selection;
@@ -212,7 +223,7 @@ function Projects() {
         try{await entry.run();if(projectUndos.get(entry.id)===entry)projectUndos.delete(entry.id);restored++;}
         catch(error){failed.push(`${entry.name}: ${message(error)}`);}
       }
-      setError(failed.length?`${restored} restored, ${failed.length} not confirmed (${failed.join('; ')}). Undo stays available.`:null);
+      setError(failed.length?(ja ? `${restored} 件を復元しましたが、${failed.length} 件は確認できませんでした（${failed.join('; ')}）。元に戻す操作は引き続き利用できます。` : `${restored} restored, ${failed.length} not confirmed (${failed.join('; ')}). Undo stays available.`):null);
       if(restored)toast('restored_2', { restored, value: restored===1?'project':'projects' });
     }finally{void loadTrash();}
   };
@@ -224,7 +235,7 @@ function Projects() {
       if(!trashRestores.has(p.id))trashRestores.set(p.id,p.revision);
       setError(null);setTrash(rows=>rows?.filter(x=>x.id!==p.id) ?? null);
       try{await (await import('../flow/project')).restoreArchivedProject(p.id,trashRestores.get(p.id));trashRestores.delete(p.id);toast('restored_3', { name: p.name });}
-      catch(error){setError(`Couldn't finish restoring: ${message(error)}`);}
+      catch(error){setError(ja ? `復元を完了できませんでした: ${message(error)}` : `Couldn't finish restoring: ${message(error)}`);}
       finally{void loadTrash();}
     },p.id);
   };
@@ -238,7 +249,7 @@ function Projects() {
         const run=await flow.deleteProject(command.id);projectUndos.set(command.id,{id:command.id,name:list?.find(p=>p.id===command.id)?.name ?? command.id,run});
       }else if(projectUndos.has(command.id))await restoreEntries([projectUndos.get(command.id)!]);
       else if(trashRestores.has(command.id)){await flow.restoreArchivedProject(command.id,trashRestores.get(command.id));trashRestores.delete(command.id);}
-      else throw new Error('Try undoing from the original notification.');
+      else throw new Error(ja ? '元の通知から元に戻す操作を行ってください。' : 'Try undoing from the original notification.');
     }catch(error){setError(message(error));}
     finally{void loadTrash();}
   },command.operationId);
@@ -255,14 +266,14 @@ function Projects() {
   const remove=async(ids:readonly string[],ask=true)=>{
     const targets=(list??[]).filter(p=>ids.includes(p.id));if(projectsOps.get().value!=='idle' || !targets.length || targets.some(p=>blocked(p.id)))return;
     const unsaved=targets.find(p=>openWithUnsaved(p.id));
-    if(unsaved && !await confirmDialog('Discard your unsaved changes?',`Heads up! ${unsaved.name} is open with unsaved changes — moving it to Trash will discard them.`,['Discard and move to Trash','Cancel'],true))return;
-    if(ask && !unsaved && !await confirmDialog(targets.length===1?'Move to Trash?':`Move ${targets.length} projects to Trash?`,names(targets),['Move to Trash','Cancel'],true))return;
+    if(unsaved && !await confirmDialog(ja ? '未保存の変更を破棄しますか？' : 'Discard your unsaved changes?',ja ? `「${unsaved.name}」は未保存の変更がある状態で開かれています。ゴミ箱へ移動すると変更は破棄されます。` : `Heads up! ${unsaved.name} is open with unsaved changes — moving it to Trash will discard them.`,ja ? ['破棄してゴミ箱へ移動','キャンセル'] : ['Discard and move to Trash','Cancel'],true))return;
+    if(ask && !unsaved && !await confirmDialog(targets.length===1?(ja ? 'ゴミ箱へ移動しますか？' : 'Move to Trash?'):(ja ? `${targets.length} 件のプロジェクトをゴミ箱へ移動しますか？` : `Move ${targets.length} projects to Trash?`),names(targets, ja),ja ? ['ゴミ箱へ移動','キャンセル'] : ['Move to Trash','Cancel'],true))return;
     await runProjectsOp('deleting',()=>showBeforeSaved(targets.map(p=>({id:p.id,change:null})),async()=>{
     setError(null);const undo:ProjectUndo[]=[],failed:string[]=[];
     for(const p of targets){const run=await deleteProject(p.id);if(run){const entry={id:p.id,name:p.name,run};undo.push(entry);projectUndos.set(p.id,entry);}else failed.push(p.name);}
       setSelection(s=>reduceSelection(s,{type:'SYNC',scope:'projects',visible:visible.filter(id=>!undo.some(p=>p.id===id))}));
-      if(failed.length && undo.length)setError(`Moved ${undo.length} to Trash, but ${failed.length} couldn't be moved: ${failed.join(', ')}.`);
-      if(undo.length)toast('moved_trash', { value: undo.length===1?undo[0].name:`${undo.length} projects` }, { action: {label:'Undo',run:()=>void restore(undo)} });
+      if(failed.length && undo.length)setError(ja ? `${undo.length} 件をゴミ箱へ移動しましたが、${failed.length} 件は移動できませんでした: ${failed.join(', ')}。` : `Moved ${undo.length} to Trash, but ${failed.length} couldn't be moved: ${failed.join(', ')}.`);
+      if(undo.length)toast('moved_trash', { value: undo.length===1?undo[0].name:(ja ? `${undo.length} 件のプロジェクト` : `${undo.length} projects`) }, { action: {label: ja ? '元に戻す' : 'Undo',run:()=>void restore(undo)} });
     }));
   };
   const onKey=(e:KeyboardEvent)=>{
@@ -299,28 +310,28 @@ function Projects() {
   };
   const onDrag=(id:string)=>(e:DragEvent)=>{
     const ids=dragIds(id);e.dataTransfer.setData(DRAG,JSON.stringify(ids));e.dataTransfer.effectAllowed='move';
-    ghost(e,ids.length===1?(list?.find(p=>p.id===id)?.name ?? 'Project'):`${ids.length} projects`);setDragging('projects');
+    ghost(e,ids.length===1?(list?.find(p=>p.id===id)?.name ?? (ja ? 'プロジェクト' : 'Project')):(ja ? `${ids.length} 件のプロジェクト` : `${ids.length} projects`));setDragging('projects');
   };
   const onFolderDrag=(f:Folder)=>(e:DragEvent)=>{e.stopPropagation();e.dataTransfer.setData(FOLDER_DRAG,f.id);e.dataTransfer.effectAllowed='move';ghost(e,f.name);setDragging('folder');};
   const endDrag=()=>{setDragging(null);document.querySelectorAll('.projects .drop').forEach(el=>el.classList.remove('drop'));};
   const move=async(ids:readonly string[],folder:string|null)=>{
     if(!ids.length)return;
-    const name=folder?folders.find(f=>f.id===folder)?.name ?? 'folder':'Unsorted';
-    try{await moveProjects(ids,folder);toast('moved', { value: ids.length===1?(list?.find(p=>p.id===ids[0])?.name ?? 'Project'):`${ids.length} projects`, name });if(ids.length>1)dispatch({type:'CLEAR'});}
-    catch(error){setError(`Oops! Couldn't move item: ${message(error)}`);}
+    const name=folder?folders.find(f=>f.id===folder)?.name ?? (ja ? 'フォルダー' : 'folder'):(ja ? '未分類' : 'Unsorted');
+    try{await moveProjects(ids,folder);toast('moved', { value: ids.length===1?(list?.find(p=>p.id===ids[0])?.name ?? (ja ? 'プロジェクト' : 'Project')):(ja ? `${ids.length} 件のプロジェクト` : `${ids.length} projects`), name });if(ids.length>1)dispatch({type:'CLEAR'});}
+    catch(error){setError(ja ? `項目を移動できませんでした: ${message(error)}` : `Oops! Couldn't move item: ${message(error)}`);}
   };
-  const uniqueName=(parent:string|null)=>{const taken=new Set(childFolders(folders,parent).map(f=>f.name.toLocaleLowerCase()));let name='New folder';for(let n=2;taken.has(name.toLocaleLowerCase());n++)name=`New folder ${n}`;return name;};
+  const uniqueName=(parent:string|null)=>{const taken=new Set(childFolders(folders,parent).map(f=>f.name.toLocaleLowerCase()));const base=ja ? '新しいフォルダー' : 'New folder';let name=base;for(let n=2;taken.has(name.toLocaleLowerCase());n++)name=`${base} ${n}`;return name;};
   const newFolder=async(parent:string|null,ids?:readonly string[])=>{
     try{const id=newFolderId(),made=createFolder(id,uniqueName(parent),parent);if(parent)collapsed.delete(parent);setEditing(id);if(ids?.length)await Promise.all([made,moveProjects(ids,id)]);else await made;}
-    catch(error){setError(`Oops! Couldn't create folder: ${message(error)}`);}
+    catch(error){setError(ja ? `フォルダーを作成できませんでした: ${message(error)}` : `Oops! Couldn't create folder: ${message(error)}`);}
   };
   const named=(f:Folder)=>async(name:string|null)=>{
     setEditing(null);const next=name?.trim();if(!next || next===f.name)return;
-    try{await renameFolder(f.id,next);setError(null);}catch(error){setError(`Oops! Couldn't rename: ${message(error)}`);}
+    try{await renameFolder(f.id,next);setError(null);}catch(error){setError(ja ? `名前を変更できませんでした: ${message(error)}` : `Oops! Couldn't rename: ${message(error)}`);}
   };
   const nest=async(id:string,parent:string|null)=>{
     const f=folders.find(x=>x.id===id);if(!f || (f.parentId ?? null)===parent || id===parent)return;
-    try{await moveFolder(id,parent);if(parent)collapsed.delete(parent);}catch(error){setError(`Oops! Couldn't move item: ${message(error)}`);}
+    try{await moveFolder(id,parent);if(parent)collapsed.delete(parent);}catch(error){setError(ja ? `項目を移動できませんでした: ${message(error)}` : `Oops! Couldn't move item: ${message(error)}`);}
   };
   type Target={folder:string|null}|'trash'|'new';
   const dropTarget=(target:Target,folders=true)=>({
@@ -343,123 +354,126 @@ function Projects() {
   });
   const removeFolder=async(f:Folder)=>{
     const n=counts.inFolder.get(f.id) ?? 0,inner=childFolders(folders,f.id).length;
-    const detail=[`${count(n,'project moves','projects move')} to Unsorted.`,inner?`${count(inner,'folder moves','folders move')} up a level.`:''].filter(Boolean).join(' ');
-    if(!await confirmDialog(`Delete “${f.name}”?`,detail,['Delete folder','Cancel'],true))return;
+    const detail=ja
+      ? [`${n} 件のプロジェクトが未分類に移動されます。`,inner?`${inner} 個のフォルダーが1階層上に移動されます。`:''].filter(Boolean).join(' ')
+      : [`${count(n,'project moves','projects move')} to Unsorted.`,inner?`${count(inner,'folder moves','folders move')} up a level.`:''].filter(Boolean).join(' ');
+    if(!await confirmDialog(ja ? `「${f.name}」を削除しますか？` : `Delete “${f.name}”?`,detail,ja ? ['フォルダーを削除','キャンセル'] : ['Delete folder','Cancel'],true))return;
     try{if(place.kind==='folder' && place.id===f.id)go(f.parentId?{kind:'folder',id:f.parentId}:{kind:'home'});await deleteFolder(f.id);toast('deleted', { name: f.name });}
-    catch(error){setError(`Oops! Couldn't delete: ${message(error)}`);}
+    catch(error){setError(ja ? `削除できませんでした: ${message(error)}` : `Oops! Couldn't delete: ${message(error)}`);}
   };
   const moveEntries=(ids:readonly string[]):MenuEntry[]=>{
     const at=(id:string)=>{const p=list?.find(x=>x.id===id);return p?folderOf(p):null;};
     return [
-      {label:'Unsorted',disabled:ids.every(id=>at(id)===null),action:()=>void move(ids,null)},
+      {label: ja ? '未分類' : 'Unsorted',disabled:ids.every(id=>at(id)===null),action:()=>void move(ids,null)},
       ...folderTree(folders).map(({folder,depth}):MenuEntry=>({label:`${' '.repeat(depth)}${folder.name}`,disabled:ids.every(id=>at(id)===folder.id),action:()=>void move(ids,folder.id)})),
       'sep',
-      {label:'New folder',action:()=>void newFolder(null,ids)},
+      {label: ja ? '新しいフォルダー' : 'New folder',action:()=>void newFolder(null,ids)},
     ];
   };
   const [folderMenu,setFolderMenu]=useState<{id:string;x:number;y:number}|null>(null);
   const folderMenuAt=(f:Folder)=>(e:MouseEvent<HTMLElement>)=>{e.preventDefault();e.stopPropagation();const r=e.currentTarget.getBoundingClientRect();setFolderMenu({id:f.id,...(e.type==='contextmenu'?{x:e.clientX,y:e.clientY}:{x:r.left,y:r.bottom+2})});};
   const folderItems=(f:Folder):MenuEntry[]=>[
-    {label:'Open',action:()=>go({kind:'folder',id:f.id})},
-    {label:'New folder inside',action:()=>void newFolder(f.id)},
-    {label:'Rename',action:()=>setEditing(f.id)},
+    {label: ja ? '開く' : 'Open',action:()=>go({kind:'folder',id:f.id})},
+    {label: ja ? 'この中に新しいフォルダーを作成' : 'New folder inside',action:()=>void newFolder(f.id)},
+    {label: ja ? '名前を変更' : 'Rename',action:()=>setEditing(f.id)},
     'sep',
-    {label:'Delete folder…',action:()=>void removeFolder(f)},
+    {label: ja ? 'フォルダーを削除…' : 'Delete folder…',action:()=>void removeFolder(f)},
   ];
   const menuProject=menu && list?.find(p=>p.id===menu.id);
   const menuItems=(p:ProjectMeta):MenuEntry[]=>[
-    {label:'Open',action:()=>void openProject(p.id)},
-    {label:'Rename',shortcut:'F2',disabled:blocked(p.id),action:()=>setRenaming(p.id)},
-    {label:'Duplicate',disabled:blocked(p.id),action:()=>void duplicateProject(p.id)},
-    {label:'Move to',sub:moveEntries(dragIds(p.id))},
-    {label:favorites.has(p.id)?'Remove from favorites':'Add to favorites',disabled:!prefsLoaded,action:()=>toggleFavorite(p.id)},
-    {label:'Export 3MF…',output:true,action:()=>void exportProject(p)},
+    {label: ja ? '開く' : 'Open',action:()=>void openProject(p.id)},
+    {label: ja ? '名前を変更' : 'Rename',shortcut:'F2',disabled:blocked(p.id),action:()=>setRenaming(p.id)},
+    {label: ja ? '複製' : 'Duplicate',disabled:blocked(p.id),action:()=>void duplicateProject(p.id)},
+    {label: ja ? '移動先' : 'Move to',sub:moveEntries(dragIds(p.id))},
+    {label:favorites.has(p.id)?(ja ? 'お気に入りから削除' : 'Remove from favorites'):(ja ? 'お気に入りに追加' : 'Add to favorites'),disabled:!prefsLoaded,action:()=>toggleFavorite(p.id)},
+    {label: ja ? '3MFをエクスポート…' : 'Export 3MF…',output:true,action:()=>void exportProject(p)},
     'sep',
-    {label:'Move to Trash',shortcut:'Del',disabled:busy || blocked(p.id),action:()=>void remove(selected.length>1 && selected.includes(p.id)?selected:[p.id])},
+    {label: ja ? 'ゴミ箱へ移動' : 'Move to Trash',shortcut:'Del',disabled:busy || blocked(p.id),action:()=>void remove(selected.length>1 && selected.includes(p.id)?selected:[p.id])},
   ];
   const crumbs=placeFolder?folderPath(folders,placeFolder.id):[];
-  const title=searching?'Search':placeFolder?placeFolder.name:inTrash?'Trash':PLACES.find(x=>x.kind===place.kind)?.label ?? 'Home';
+  const placeItem=PLACES.find(x=>x.kind===place.kind);
+  const title=searching?(ja ? '検索' : 'Search'):placeFolder?placeFolder.name:inTrash?(ja ? 'ゴミ箱' : 'Trash'):placeItem?(ja ? placeItem.ja : placeItem.label):(ja ? 'ホーム' : 'Home');
   const loading=inTrash?!trash && !trashError:!list || place.kind==='home' && folderState.state==='loading';
   const failed=inTrash?trashError:status.state==='failed'?status.error:folderState.state==='failed'?folderState.error:null;
-  const empty=inTrash?'Trash is empty':place.kind==='favorites'?'No favorites':place.kind==='recent'?'Nothing edited this week':place.kind==='unsorted'?'Nothing unsorted':placeFolder?'Drag projects here':'No projects yet';
+  const empty=inTrash?(ja ? 'ゴミ箱は空です' : 'Trash is empty'):place.kind==='favorites'?(ja ? 'お気に入りはありません' : 'No favorites'):place.kind==='recent'?(ja ? '今週編集したプロジェクトはありません' : 'Nothing edited this week'):place.kind==='unsorted'?(ja ? '未分類のプロジェクトはありません' : 'Nothing unsorted'):placeFolder?(ja ? 'プロジェクトをここにドラッグ' : 'Drag projects here'):(ja ? 'プロジェクトはまだありません' : 'No projects yet');
   const item=(p:ProjectMeta)=><Item key={p.id} p={p} view={view} trash={inTrash} current={!inTrash && p.id===current} selected={selectedSet.has(p.id)} selecting={selected.length>0} focused={p.id===focusKey} favorite={favorites.has(p.id)} canFavorite={prefsLoaded} renaming={renaming===p.id} blocked={blocked(p.id) || retrying===p.id}
     folder={searching?folderName(p):undefined} setRenaming={on=>{if(!on || !blocked(p.id))setRenaming(on?p.id:null);}} select={event=>dispatch(event)} onMenu={at=>setMenu({id:p.id,...at})} onFavorite={()=>toggleFavorite(p.id)} onRestore={()=>void restoreFromTrash(p)} onDrag={onDrag(p.id)} onDragEnd={endDrag}/>;
-  const head=view==='list' && <div className="pj-head" role="row"><span role="columnheader" className="pj-lead"/><span role="columnheader">Name</span><span role="columnheader" className="pj-col-objects">Objects</span><span role="columnheader" className="pj-col-edited">Edited</span><span role="columnheader" className="pj-row-actions"/></div>;
+  const head=view==='list' && <div className="pj-head" role="row"><span role="columnheader" className="pj-lead"/><span role="columnheader">{ja ? '名前' : 'Name'}</span><span role="columnheader" className="pj-col-objects">{ja ? 'オブジェクト' : 'Objects'}</span><span role="columnheader" className="pj-col-edited">{ja ? '編集日時' : 'Edited'}</span><span role="columnheader" className="pj-row-actions"/></div>;
   const railItem=(key:string,label:string,on:boolean,n:number|undefined,open:()=>void,target?:Target)=>
     <button key={key} type="button" className={`pj-filter${on?' on':''}`} aria-current={on?'page':undefined} onClick={open} {...(target?dropTarget(target):{})}>
       <span>{label}</span>{n!==undefined && <span className="pj-n">{n}</span>}
     </button>;
   const tileEditing=!inTrash && (place.kind==='home' || !!placeFolder || searching) && subfolders.some(f=>f.id===editing);
   const tree=folderTree(folders).filter(({folder})=>!folderPath(folders,folder.parentId ?? null).some(a=>collapsed.has(a.id)));
-  const tiles=!inTrash && (place.kind==='home' && subfolders.length>0 || placeFolder || searching && subfolders.length>0) && <div className="pj-tiles" role="list" aria-label="Folders">
+  const tiles=!inTrash && (place.kind==='home' && subfolders.length>0 || placeFolder || searching && subfolders.length>0) && <div className="pj-tiles" role="list" aria-label={ja ? 'フォルダー' : 'Folders'}>
     {subfolders.map(f=><div key={f.id} role="listitem" className="pj-tile" draggable={editing!==f.id} onDragStart={onFolderDrag(f)} onDragEnd={endDrag} {...dropTarget({folder:f.id})} onContextMenu={folderMenuAt(f)}>
-      <button type="button" className="pj-tile-open" onClick={()=>{if(editing!==f.id)go({kind:'folder',id:f.id});}}><span className="pj-tile-text"><FolderName f={f} editing={editing===f.id} done={named(f)}/><span className="pj-sub">{count(counts.inFolder.get(f.id) ?? 0,'project','projects')}</span></span></button>
-      <button type="button" className="icon-btn pj-icon" aria-label={`Actions for ${f.name}`} aria-haspopup="menu" onClick={folderMenuAt(f)}><Dots/></button>
+      <button type="button" className="pj-tile-open" onClick={()=>{if(editing!==f.id)go({kind:'folder',id:f.id});}}><span className="pj-tile-text"><FolderName f={f} editing={editing===f.id} done={named(f)}/><span className="pj-sub">{ja ? `${counts.inFolder.get(f.id) ?? 0} 件のプロジェクト` : count(counts.inFolder.get(f.id) ?? 0,'project','projects')}</span></span></button>
+      <button type="button" className="icon-btn pj-icon" aria-label={ja ? `${f.name} の操作` : `Actions for ${f.name}`} aria-haspopup="menu" onClick={folderMenuAt(f)}><Dots/></button>
     </div>)}
     {!searching && placeFolder && <div role="listitem" className="pj-tile pj-tile-new" {...dropTarget('new',false)}>
-      <button type="button" className="pj-tile-open" onClick={()=>void newFolder(placeFolder?.id ?? null)}><span className="pj-tile-text"><span className="pj-name">New folder</span></span></button>
+      <button type="button" className="pj-tile-open" onClick={()=>void newFolder(placeFolder?.id ?? null)}><span className="pj-tile-text"><span className="pj-name">{ja ? '新しいフォルダー' : 'New folder'}</span></span></button>
     </div>}
   </div>;
   const grid_=shown.length>0 && <div ref={grid} className={`pj-${view}`} role="grid" aria-label={title} aria-multiselectable={inTrash?undefined:true} aria-busy={busy || status.state==='loading'} onKeyDown={onKey}>{head}{shown.map(item)}</div>;
   return <div className={`projects${dragging?` dragging-${dragging}`:''}`} onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={onDrop}><div className="pj-layout">
     {railOpen && <div className="pj-scrim" aria-hidden onClick={closeRail}/>}
-    <nav className="pj-side" id="pj-rail" aria-label="Projects" data-open={railOpen} onKeyDown={e=>{if(railOpen && e.key==='Escape'){e.stopPropagation();closeRail();}}}>
-      {PLACES.filter(x=>x.kind!=='recent').map(x=>railItem(x.kind,x.label,place.kind===x.kind && !searching,x.kind==='home'?undefined:counts[x.kind],()=>go({kind:x.kind}),x.kind==='unsorted'?{folder:null}:x.kind==='home'?{folder:null}:undefined))}
-      <div className="pj-tree" role="tree" aria-label="Folders">
+    <nav className="pj-side" id="pj-rail" aria-label={ja ? 'プロジェクト' : 'Projects'} data-open={railOpen} onKeyDown={e=>{if(railOpen && e.key==='Escape'){e.stopPropagation();closeRail();}}}>
+      {PLACES.filter(x=>x.kind!=='recent').map(x=>railItem(x.kind,ja ? x.ja : x.label,place.kind===x.kind && !searching,x.kind==='home'?undefined:counts[x.kind],()=>go({kind:x.kind}),x.kind==='unsorted'?{folder:null}:x.kind==='home'?{folder:null}:undefined))}
+      <div className="pj-tree" role="tree" aria-label={ja ? 'フォルダー' : 'Folders'}>
         {tree.map(({folder:f,depth})=>{const has=childFolders(folders,f.id).length>0,open=!collapsed.has(f.id),on=place.kind==='folder' && place.id===f.id && !searching;
           return <div key={f.id} className="pj-node" role="treeitem" aria-level={depth+1} aria-expanded={has?open:undefined} aria-selected={on} style={{paddingLeft:`${depth*12}px`}}
             draggable={editing!==f.id} onDragStart={onFolderDrag(f)} onDragEnd={endDrag} {...dropTarget({folder:f.id})} onContextMenu={folderMenuAt(f)}>
-            {has ? <button type="button" className={`pj-caret${open?' open':''}`} aria-label={open?`Collapse ${f.name}`:`Expand ${f.name}`} onClick={()=>{if(!collapsed.delete(f.id))collapsed.add(f.id);redraw(n=>n+1);}}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6"/></svg></button> : <span className="pj-caret" aria-hidden/>}
+            {has ? <button type="button" className={`pj-caret${open?' open':''}`} aria-label={open?(ja ? `${f.name} を折りたたむ` : `Collapse ${f.name}`):(ja ? `${f.name} を展開` : `Expand ${f.name}`)} onClick={()=>{if(!collapsed.delete(f.id))collapsed.add(f.id);redraw(n=>n+1);}}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6"/></svg></button> : <span className="pj-caret" aria-hidden/>}
             {editing===f.id && !tileEditing ? <FolderName f={f} editing done={named(f)}/>
               : <button type="button" className={`pj-filter${on?' on':''}`} aria-current={on?'page':undefined} onClick={()=>go({kind:'folder',id:f.id})}><span>{f.name}</span><span className="pj-n">{counts.inFolder.get(f.id) ?? 0}</span></button>}
           </div>;})}
-        <button type="button" className="pj-filter pj-add" {...dropTarget('new',false)} onClick={()=>void newFolder(null)}><span>+ New folder</span></button>
+        <button type="button" className="pj-filter pj-add" {...dropTarget('new',false)} onClick={()=>void newFolder(null)}><span>{ja ? '+ 新しいフォルダー' : '+ New folder'}</span></button>
       </div>
-      <div className="pj-side-end">{railItem('trash','Trash',inTrash,counts.trash,()=>go({kind:'trash'}),'trash')}</div>
+      <div className="pj-side-end">{railItem('trash',ja ? 'ゴミ箱' : 'Trash',inTrash,counts.trash,()=>go({kind:'trash'}),'trash')}</div>
     </nav>
     <section className="pj-main" aria-label={title}>
       <header className="pj-bar">
         <button type="button" className="btn pj-place" aria-expanded={railOpen} aria-controls="pj-rail" onClick={()=>setRailOpen(true)}><span>{title}</span><Caret/></button>
-        {crumbs.length && !searching ? <nav className="pj-crumbs" aria-label="Folder path">
-          <button type="button" className="btn-ghost" onClick={()=>go({kind:'home'})}>Home</button>
+        {crumbs.length && !searching ? <nav className="pj-crumbs" aria-label={ja ? 'フォルダーパス' : 'Folder path'}>
+          <button type="button" className="btn-ghost" onClick={()=>go({kind:'home'})}>{ja ? 'ホーム' : 'Home'}</button>
           {crumbs.map((f,i)=>i<crumbs.length-1
             ? <span key={f.id}><span aria-hidden>›</span><button type="button" className="btn-ghost" onClick={()=>go({kind:'folder',id:f.id})}>{f.name}</button></span>
             : <span key={f.id}><span aria-hidden>›</span><h1>{f.name}</h1></span>)}
         </nav> : <h1>{title}</h1>}
-        <input className="text pj-search" type="search" placeholder="Search" aria-label="Search all projects" value={query} onChange={e=>setProjectsQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape' && query){e.stopPropagation();setProjectsQuery('');}}}/>
+        <input className="text pj-search" type="search" placeholder={ja ? '検索' : 'Search'} aria-label={ja ? 'すべてのプロジェクトを検索' : 'Search all projects'} value={query} onChange={e=>setProjectsQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape' && query){e.stopPropagation();setProjectsQuery('');}}}/>
         <div className="pj-tools">
-          <Dropdown className="pj-sort" aria-label="Sort by" options={SORTS} value={sort} onValueChange={v=>savePreferences({'projects.sort':v})}/>
+          <Dropdown className="pj-sort" aria-label={ja ? '並び替え' : 'Sort by'} options={SORTS.map(s=>({value:s.value,label:ja ? s.ja : s.label}))} value={sort} onValueChange={v=>savePreferences({'projects.sort':v})}/>
           {phone&&slot?createPortal(<div className="pj-top-actions">{barActions}</div>,slot):barActions}
         </div>
       </header>
-      {failed && !loading && <div className="pj-line" role="alert"><span>{failed}</span><button type="button" className="btn" onClick={()=>{if(inTrash)void loadTrash();else void refreshProjects();}}>Retry</button></div>}
-      {error && <div className="pj-line" role="alert"><span>{error}</span><button type="button" className="btn-ghost" onClick={()=>setError(null)}>Dismiss</button></div>}
+      {failed && !loading && <div className="pj-line" role="alert"><span>{failed}</span><button type="button" className="btn" onClick={()=>{if(inTrash)void loadTrash();else void refreshProjects();}}>{ja ? '再試行' : 'Retry'}</button></div>}
+      {error && <div className="pj-line" role="alert"><span>{error}</span><button type="button" className="btn-ghost" onClick={()=>setError(null)}>{ja ? '閉じる' : 'Dismiss'}</button></div>}
       {commands.map(command=>{
         const pending=command.state==='preparing' || command.state==='sending';
         if(pending && !slow.includes(command.operationId) || command.state==='acknowledged' && writing)return null;
-        const name=list?.find(p=>p.id===command.id)?.name ?? trash?.find(p=>p.id===command.id)?.name ?? command.name ?? 'Project';
-        const state=pending?'Saving…':command.state==='acknowledged'?'Saved':command.held?command.error:command.state==='conflict'?`Changed elsewhere: ${command.error}`:`Not saved: ${command.error}`;
+        const name=list?.find(p=>p.id===command.id)?.name ?? trash?.find(p=>p.id===command.id)?.name ?? command.name ?? (ja ? 'プロジェクト' : 'Project');
+        const state=pending?(ja ? '保存中…' : 'Saving…'):command.state==='acknowledged'?(ja ? '保存済み' : 'Saved'):command.held?command.error:command.state==='conflict'?(ja ? `別の場所で変更されました: ${command.error}` : `Changed elsewhere: ${command.error}`):(ja ? `未保存: ${command.error}` : `Not saved: ${command.error}`);
         return <div className={`pj-line${command.state==='failed'||command.state==='conflict'?' bad':''}`} key={command.operationId} aria-busy={pending} role="status">
-          <span><strong>{commandVerb[command.kind]} {name}</strong><Sep/>{state}</span>
-          {!pending && (command.kind!=='restore' || projectUndos.has(command.id) || trashRestores.has(command.id)) && <button type="button" className="btn" disabled={writing} onClick={()=>void retry(command)}>{command.state==='acknowledged'?'Finish':'Retry'}</button>}
-          {(command.state==='conflict' || command.held) && <button type="button" className="btn-ghost" disabled={writing} onClick={()=>void dismiss(command)}>Dismiss</button>}
+          <span><strong>{ja ? commandVerbJa[command.kind] : commandVerb[command.kind]} {name}</strong><Sep/>{state}</span>
+          {!pending && (command.kind!=='restore' || projectUndos.has(command.id) || trashRestores.has(command.id)) && <button type="button" className="btn" disabled={writing} onClick={()=>void retry(command)}>{command.state==='acknowledged'?(ja ? '完了' : 'Finish'):(ja ? '再試行' : 'Retry')}</button>}
+          {(command.state==='conflict' || command.held) && <button type="button" className="btn-ghost" disabled={writing} onClick={()=>void dismiss(command)}>{ja ? '閉じる' : 'Dismiss'}</button>}
         </div>;
       })}
-      {!!projectUndos.size && !inTrash && <div className="pj-line"><span>{projectUndos.size} moved to Trash</span><button type="button" className="btn" disabled={writing} onClick={()=>void restore([...projectUndos.values()])}>{ops.value==='restoring'?'Restoring…':'Undo'}</button></div>}
+      {!!projectUndos.size && !inTrash && <div className="pj-line"><span>{ja ? `${projectUndos.size} 件をゴミ箱へ移動しました` : `${projectUndos.size} moved to Trash`}</span><button type="button" className="btn" disabled={writing} onClick={()=>void restore([...projectUndos.values()])}>{ops.value==='restoring'?(ja ? '復元中…' : 'Restoring…'):(ja ? '元に戻す' : 'Undo')}</button></div>}
       {selected.length>0 && !inTrash && <div className="pj-line pj-selection">
-        <strong>{selected.length} selected</strong>
-        <button type="button" className="btn-ghost" disabled={busy || selected.some(blocked)} onClick={()=>void remove(selected)}>Move to Trash</button>
-        <button type="button" className="btn-ghost pj-clear" onClick={()=>dispatch({type:'CLEAR'})}>Clear</button>
+        <strong>{ja ? `${selected.length} 件選択中` : `${selected.length} selected`}</strong>
+        <button type="button" className="btn-ghost" disabled={busy || selected.some(blocked)} onClick={()=>void remove(selected)}>{ja ? 'ゴミ箱へ移動' : 'Move to Trash'}</button>
+        <button type="button" className="btn-ghost pj-clear" onClick={()=>dispatch({type:'CLEAR'})}>{ja ? '解除' : 'Clear'}</button>
       </div>}
       {loading ? <ProjectsSkeleton view={view} home={place.kind==='home'}/>
         : <div className="pj-scroll scroll-fade">
           {tiles}
-          {place.kind==='home' && !searching && shown.length>0 && <div className="pj-section"><h2>Recent</h2><button type="button" className="link" onClick={()=>go({kind:'recent'})}>Show all</button></div>}
-          {grid_ || (!(tiles && !searching && place.kind==='home') && <div className="pj-empty">{failed ? null : q ? <><strong>No matches</strong><button type="button" className="btn" onClick={()=>setProjectsQuery('')}>Clear search</button></>
-            : <><strong>{empty}</strong>{place.kind==='home' && <div className="pj-empty-actions"><button type="button" className="btn-primary" onClick={fileVerbs.new}>New project</button><button type="button" className="btn" onClick={fileVerbs.import}>Import model</button></div>}</>}</div>)}
+          {place.kind==='home' && !searching && shown.length>0 && <div className="pj-section"><h2>{ja ? '最近' : 'Recent'}</h2><button type="button" className="link" onClick={()=>go({kind:'recent'})}>{ja ? 'すべて表示' : 'Show all'}</button></div>}
+          {grid_ || (!(tiles && !searching && place.kind==='home') && <div className="pj-empty">{failed ? null : q ? <><strong>{ja ? '一致する項目がありません' : 'No matches'}</strong><button type="button" className="btn" onClick={()=>setProjectsQuery('')}>{ja ? '検索をクリア' : 'Clear search'}</button></>
+            : <><strong>{empty}</strong>{place.kind==='home' && <div className="pj-empty-actions"><button type="button" className="btn-primary" onClick={fileVerbs.new}>{ja ? '新規プロジェクト' : 'New project'}</button><button type="button" className="btn" onClick={fileVerbs.import}>{ja ? 'モデルをインポート' : 'Import model'}</button></div>}</>}</div>)}
         </div>}
     </section></div>
-    {menu && menuProject && <ActionMenu label="Project actions" at={menu} onClose={()=>setMenu(null)} items={menuItems(menuProject)}/>}
-    {folderMenu && folders.some(f=>f.id===folderMenu.id) && <ActionMenu label="Folder actions" at={folderMenu} onClose={()=>setFolderMenu(null)} items={folderItems(folders.find(f=>f.id===folderMenu.id)!)}/>}
+    {menu && menuProject && <ActionMenu label={ja ? 'プロジェクト操作' : 'Project actions'} at={menu} onClose={()=>setMenu(null)} items={menuItems(menuProject)}/>}
+    {folderMenu && folders.some(f=>f.id===folderMenu.id) && <ActionMenu label={ja ? 'フォルダー操作' : 'Folder actions'} at={folderMenu} onClose={()=>setFolderMenu(null)} items={folderItems(folders.find(f=>f.id===folderMenu.id)!)}/>}
   </div>;
 }

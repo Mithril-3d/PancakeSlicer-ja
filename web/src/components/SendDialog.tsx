@@ -1,5 +1,6 @@
 import { stockSetting } from '../engine-warnings';
 import { detailTexts, riskTexts } from '../engine-warning-text';
+import { useLocale } from '../i18n';
 import { SEP } from '../separator';
 import { preprintMaterialChecks } from '../multinozzle/material-checks';
 import { useSlicedMapping } from '../multinozzle/sliced-mapping';
@@ -72,6 +73,7 @@ const openedName = (file: File) => file.name.replace(/\.(gco|g)$/i, '.gcode').re
 const openedOutput = (file: File) => /\.3mf$/i.test(file.name) ? 'gcode.3mf' : 'gcode';
 
 function useFileMatches(opened: OpenedFile | undefined): PrintMatch[] | undefined {
+  const ja = useLocale() === 'ja';
   const { connections, status, live } = useStore((s) => s.printerConnections), records = useStore((s) => s.records.printers);
   if (!opened) return undefined;
   const output = openedOutput(opened.file);
@@ -79,11 +81,12 @@ function useFileMatches(opened: OpenedFile | undefined): PrintMatch[] | undefine
     const st = status[c.printer], name = records.find((r) => r.id === c.printer)?.name ?? c.name, takes = connectionOutput(c.kind) === output;
     const state = !live || !st || !st.online && st.link === 'connecting' ? 'connecting' : st.online ? st.state : 'offline';
     return { printer: c.printer, name, state, idle: ['idle', 'finished', 'failed', 'unknown'].includes(state), compatible: takes, slots: [], trays: [], reports_filament: false, remaining_s: st?.remaining_s,
-      problems: takes ? [] : [{ code: 'file', text: output === 'gcode' ? 'Upload only' : `Takes .${connectionOutput(c.kind)} files`, block: output !== 'gcode' }] };
+      problems: takes ? [] : [{ code: 'file', text: output === 'gcode' ? (ja ? 'アップロードのみ' : 'Upload only') : (ja ? `.${connectionOutput(c.kind)} ファイルのみ対応` : `Takes .${connectionOutput(c.kind)} files`), block: output !== 'gcode' }] };
   });
 }
 
 export default function SendDialog({ close: dismiss }: { close: () => void }) {
+  const ja = useLocale() === 'ja';
   const close = () => closeSend(dismiss);
   const [opened] = useState(() => activePreviewFile(getState())), fileMatches = useFileMatches(opened);
   useEffect(() => unwatch(), []);
@@ -103,20 +106,20 @@ export default function SendDialog({ close: dismiss }: { close: () => void }) {
   const live = useStore((s) => s.printerConnections.live);
   const presence = connection && presenceStatus(live, connection, status);
   const apart = connections.some((c) => c.printer === plate && c.kind !== 'bambu-connect') ? undefined
-    : { printer: plate, name: plateName, state: connections.some((c) => c.printer === plate) ? 'Bambu Connect' : 'Not connected' };
+    : { printer: plate, name: plateName, state: connections.some((c) => c.printer === plate) ? 'Bambu Connect' : (ja ? '未接続' : 'Not connected') };
   const count = connections.filter((c) => c.kind !== 'bambu-connect').length + (apart ? 1 : 0);
   const listed = count > 1 && (opened || jobReady) && !editing && !error;
   const record = useStore((s) => s.job.status?.record), [accepted, setAccepted] = useState('');
   const fault = !opened && jobReady ? matches?.flatMap((m) => m.problems).find((p) => p.code === 'gcode') ?? preflightFault(record) : undefined;
   const note = fault && <FaultNote fault={fault} accepted={accepted} onAccept={setAccepted} />, held = !!fault && (!!fault.block || accepted !== fault.text);
-  const title = setup && !listed ? 'Printer connection' : 'Send to printer';
+  const title = setup && !listed ? (ja ? 'プリンター接続' : 'Printer connection') : (ja ? 'プリンターへ送信' : 'Send to printer');
   const head = <>
-    {listed ? <section className="send-section" aria-label="Printer"><div className="send-section-head"><h3>Printer</h3><button type="button" className="btn send-action" disabled={any || !connection} onClick={() => setEditing(true)}>Connection</button></div>
+    {listed ? <section className="send-section" aria-label={ja ? 'プリンター' : 'Printer'}><div className="send-section-head"><h3>{ja ? 'プリンター' : 'Printer'}</h3><button type="button" className="btn send-action" disabled={any || !connection} onClick={() => setEditing(true)}>{ja ? '接続設定' : 'Connection'}</button></div>
       {matches ? <PrinterTargets matches={matches} value={printer} onChange={select} apart={apart} any={!opened} /> : <TargetSkeleton rows={count + 1} />}</section>
       : <div className="send-target">
         <span className="send-target-name">{name}</span>
-        <span className="send-target-state status-text" data-tone={presence?.tone ?? 'offline'}>{presence?.label ?? 'Not connected'}</span>
-        {connection && <button type="button" className="btn send-action" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Connection'}</button>}
+        <span className="send-target-state status-text" data-tone={presence?.tone ?? 'offline'}>{presence?.label ?? (ja ? '未接続' : 'Not connected')}</span>
+        {connection && <button type="button" className="btn send-action" onClick={() => setEditing(!editing)}>{editing ? (ja ? '完了' : 'Done') : (ja ? '接続設定' : 'Connection')}</button>}
       </div>}
     {setup && <ConnectionEditor key={printer} printer={printer} name={name} onSaved={() => setEditing(false)} />}
   </>;
@@ -144,24 +147,26 @@ function useQueue(jobId: string | null, close: () => void) {
 }
 
 function QueueView({ close, jobId, ready, head, note }: { close: () => void; jobId: string; ready: boolean; head: ReactNode; note: ReactNode }) {
+  const ja = useLocale() === 'ja';
   const queue = useQueue(jobId, close), plateIndex = useStore((s) => s.plateIndex);
   return <>
     <ModalBody className="send-body">
       {head}
-      <p className="send-file" title={exportFilename()}><span>{exportFilename()}</span><span>Plate {plateIndex}</span></p>
+      <p className="send-file" title={exportFilename()}><span>{exportFilename()}</span><span>{ja ? `プレート ${plateIndex}` : `Plate ${plateIndex}`}</span></p>
       {note}
       {queue.failure && <div role="alert" className="warning-text">{queue.failure}</div>}
     </ModalBody>
-    <ModalFooter><button type="button" className="btn-primary" disabled={!ready || queue.busy} onClick={() => void queue.add(ANY_PRINTER, 'any matching printer', {})}>Add to queue</button></ModalFooter>
+    <ModalFooter><button type="button" className="btn-primary" disabled={!ready || queue.busy} onClick={() => void queue.add(ANY_PRINTER, ja ? '条件に合うプリンター' : 'any matching printer', {})}>{ja ? 'キューに追加' : 'Add to queue'}</button></ModalFooter>
   </>;
 }
 
 function SendProgress({ outcome, transfer: t, status, busy, uploaded = 0, cancellable, file, blocked, retry, edit, close }: {
   outcome: SendOutcome; transfer: Transfer | null; status?: PrinterStatus; busy: boolean; uploaded?: number; cancellable: boolean; file: ReactNode; blocked: boolean; retry(): void; edit(): void; close(): void }) {
+  const ja = useLocale() === 'ja';
   const settled = !busy, failedSend = outcome.tone === 'error';
-  const jobLine = settled && t?.outcome === 'printing' && status?.online ? status.state === 'busy' ? 'Preparing to print…'
-    : status.state === 'printing' || status.state === 'paused' ? [status.state === 'paused' ? 'Paused' : '', status.progress != null ? `${Math.round(status.progress * 100)}%` : '',
-      status.remaining_s ? `${Math.round(status.remaining_s / 60)} min left` : ''].filter(Boolean).join(SEP) : '' : '';
+  const jobLine = settled && t?.outcome === 'printing' && status?.online ? status.state === 'busy' ? (ja ? 'プリント準備中…' : 'Preparing to print…')
+    : status.state === 'printing' || status.state === 'paused' ? [status.state === 'paused' ? (ja ? '一時停止中' : 'Paused') : '', status.progress != null ? `${Math.round(status.progress * 100)}%` : '',
+      status.remaining_s ? (ja ? `残り約 ${Math.round(status.remaining_s / 60)} 分` : `${Math.round(status.remaining_s / 60)} min left`) : ''].filter(Boolean).join(SEP) : '' : '';
   const bar = !t ? uploaded : t.state === 'uploading' ? t.sent / Math.max(1, t.total) : t.state === 'starting' ? 1
     : jobLine && status?.progress != null && (status.state === 'printing' || status.state === 'paused') ? status.progress : null;
   const meter = busy ? outcome.detail : jobLine;
@@ -179,18 +184,19 @@ function SendProgress({ outcome, transfer: t, status, busy, uploaded = 0, cancel
       </div>}
     </ModalBody>
     <ModalFooter>
-      {busy && t?.state !== 'starting' ? <button type="button" className="btn" disabled={!cancellable} onClick={() => printerSend.cancel()}>Cancel upload</button> : busy ? <button type="button" className="btn-primary" onClick={close}>Done</button> : failedSend ? <>
-        {t?.reason === 'credentials' && <button type="button" className="btn" onClick={() => { printerSend.reset(); edit(); }}>Connection settings</button>}
-        <button type="button" className="btn-primary" disabled={blocked} onClick={retry}>Retry</button>
+      {busy && t?.state !== 'starting' ? <button type="button" className="btn" disabled={!cancellable} onClick={() => printerSend.cancel()}>{ja ? 'アップロードをキャンセル' : 'Cancel upload'}</button> : busy ? <button type="button" className="btn-primary" onClick={close}>{ja ? '完了' : 'Done'}</button> : failedSend ? <>
+        {t?.reason === 'credentials' && <button type="button" className="btn" onClick={() => { printerSend.reset(); edit(); }}>{ja ? '接続設定' : 'Connection settings'}</button>}
+        <button type="button" className="btn-primary" disabled={blocked} onClick={retry}>{ja ? '再試行' : 'Retry'}</button>
       </> : <>
-        <button type="button" className="btn" onClick={() => { close(); openDevice(); }}>Open in Device</button>
-        <button type="button" className="btn-primary" onClick={close}>Done</button>
+        <button type="button" className="btn" onClick={() => { close(); openDevice(); }}>{ja ? 'デバイス画面で開く' : 'Open in Device'}</button>
+        <button type="button" className="btn-primary" onClick={close}>{ja ? '完了' : 'Done'}</button>
       </>}
     </ModalFooter>
   </>;
 }
 
 function SendFileView({ close, printer, head, edit, opened }: { close: () => void; printer: string; head: ReactNode; edit(): void; opened: OpenedFile }) {
+  const ja = useLocale() === 'ja';
   const connection = useStore((s) => connectionOf(s.printerConnections, printer))!;
   const status = useStore((s) => s.printerConnections.status[printer]);
   const current = useStore((s) => activePreviewFile(s)?.id === opened.id && !!activePreviewFile(s)?.ready);
@@ -199,10 +205,11 @@ function SendFileView({ close, printer, head, edit, opened }: { close: () => voi
   const busy = sendState.value === 'connecting' || sendState.value === 'sending', [uploaded, setUploaded] = useState(0);
   const mine = transfer && transfer.printer === printer && sendState.context.jobId === opened.id ? transfer : null;
   const shown = useStore((s) => (mine && s.printerConnections.transfers.find((t) => t.id === mine.id)) || mine);
-  const outcome = shown ? sendOutcome(shown) : busy ? { tone: 'progress' as const, title: `Sending to ${connection.name}`, detail: uploaded < 1 ? `Uploading ${Math.round(100 * uploaded)}%` : 'Connecting to the printer…' } : null;
+  const outcome = shown ? sendOutcome(shown) : busy ? { tone: 'progress' as const, title: ja ? `${connection.name} へ送信中` : `Sending to ${connection.name}`, detail: uploaded < 1 ? (ja ? `アップロード中 ${Math.round(100 * uploaded)}%` : `Uploading ${Math.round(100 * uploaded)}%`) : (ja ? 'プリンターに接続中…' : 'Connecting to the printer…') } : null;
   const running = status?.online && (status.state === 'printing' || status.state === 'paused' || status.state === 'busy');
-  const blocked = !current ? 'This file is no longer open in Preview.' : kind === 'bambu-connect' ? 'Bambu Connect only takes plates you slice here.'
-    : output === 'gcode.3mf' && connectionOutput(kind) !== output ? `${KIND_LABEL[kind]} takes .${connectionOutput(kind)} files; this is a .${output} file.` : '';
+  const blocked = !current ? (ja ? 'このファイルは現在プレビューで開かれていません。' : 'This file is no longer open in Preview.')
+    : kind === 'bambu-connect' ? (ja ? 'Bambu Connect はここでスライスしたプレートのみ送信できます。' : 'Bambu Connect only takes plates you slice here.')
+    : output === 'gcode.3mf' && connectionOutput(kind) !== output ? (ja ? `${KIND_LABEL[kind]} は .${connectionOutput(kind)} ファイルのみ対応していますが、これは .${output} ファイルです。` : `${KIND_LABEL[kind]} takes .${connectionOutput(kind)} files; this is a .${output} file.`) : '';
   const uploadOnly = kind === 'bambu-lan';
   const send = (start: boolean) => { setUploaded(0); void printerSend.submitFile(printer, opened.id, opened.file, name, start, setUploaded); };
   const file = <p className="send-file" title={name}><span>{name}</span></p>;
@@ -217,18 +224,19 @@ function SendFileView({ close, printer, head, edit, opened }: { close: () => voi
       {head}
       {file}
       {blocked && <div className="warning-text">{blocked}</div>}
-      {running && !uploadOnly && !blocked && <p className="send-note" role="status">{connection.name} is {status!.state === 'paused' ? 'paused mid-print' : 'printing'}. Use Upload only right now.</p>}
+      {running && !uploadOnly && !blocked && <p className="send-note" role="status">{ja ? `${connection.name} は現在${status!.state === 'paused' ? 'プリント一時停止中' : 'プリント中'}です。今は「アップロードのみ」を使用してください。` : `${connection.name} is ${status!.state === 'paused' ? 'paused mid-print' : 'printing'}. Use Upload only right now.`}</p>}
       {error && <div role="alert" className="warning-text">{sentence(error)}</div>}
     </ModalBody>
     <ModalFooter>
-      <button type="button" className={uploadOnly ? 'btn-primary' : 'btn'} disabled={busy || !!blocked} onClick={() => send(false)}>Upload only</button>
-      {!uploadOnly && <button type="button" className="btn-primary" disabled={busy || !!blocked || running} onClick={() => send(true)}>Print</button>}
+      <button type="button" className={uploadOnly ? 'btn-primary' : 'btn'} disabled={busy || !!blocked} onClick={() => send(false)}>{ja ? 'アップロードのみ' : 'Upload only'}</button>
+      {!uploadOnly && <button type="button" className="btn-primary" disabled={busy || !!blocked || running} onClick={() => send(true)}>{ja ? 'プリント' : 'Print'}</button>}
     </ModalFooter>
   </>;
 }
 
 function SendView({ close, printer, head, edit, match, matchError, fault, note, held, pick }: { close: () => void; printer: string; head: ReactNode; edit(): void;
   match?: PrintMatch; matchError: string; fault?: Fault; note: ReactNode; held: boolean; pick(filament: number, tray: string): void }) {
+  const ja = useLocale() === 'ja';
   const connection = useStore((s) => connectionOf(s.printerConnections, printer))!;
   const status = useStore((s) => s.printerConnections.status[printer]);
   const jobId = useStore((s) => s.job.id);
@@ -303,7 +311,7 @@ function SendView({ close, printer, head, edit, match, matchError, fault, note, 
   for (const f of readStatistics(sent.status?.record?.statistics)?.per_extruder ?? []) grams[f.extruder_id] = f.used_filament_g;
   const warnings = [...problems.filter((p) => !p.block).map((p) => p.text),
     ...(bambu && record ? [...preprintWarnings(record, machineConfig, status, listed.map(({ f }) => f)), ...spoolWarnings(shown, trays ?? [], grams), ...materials.filter((row) => !row.blocked).map((row) => row.message)] : []),
-    ...(bambu && shared.length && !swapping ? [offline ? 'Multi-color with external needs the printer online.' : `Filaments ${shared.map((slot) => slot.filament).join(', ')} share the external spool. The printer won't pause to swap them.`] : [])];
+    ...(bambu && shared.length && !swapping ? [offline ? (ja ? '外部スプールでのマルチカラープリントにはプリンターがオンラインである必要があります。' : 'Multi-color with external needs the printer online.') : (ja ? `フィラメント ${shared.map((slot) => slot.filament).join('、')} が外部スプールを共有しています。プリンターは交換のために一時停止しません。` : `Filaments ${shared.map((slot) => slot.filament).join(', ')} share the external spool. The printer won't pause to swap them.`)] : [])];
   const materialBlocks = [...problems.filter((p) => p.block).map((p) => p.text), ...materials.filter((row) => row.blocked).map((row) => row.message)];
   const details = useStore((s) => s.job.state === 'done' && !s.job.stale ? detailTexts(s.job.warnings?.filter((w) => !stockSetting(s, w)), s.objects.map((o) => o.name)).join('\n') : '').split('\n').filter(Boolean), [showDetails, setShowDetails] = useState(false);
   const risks = useStore((s) => s.job.state === 'done' && !s.job.stale ? riskTexts(s.job.warnings?.filter((w) => !stockSetting(s, w)), s.objects.map((o) => o.name)).join('\n') : '').split('\n').filter(Boolean);
@@ -314,7 +322,7 @@ function SendView({ close, printer, head, edit, match, matchError, fault, note, 
   const send = async (start: boolean) => {
     if (!jobId) return;
     const override = mismatched.flatMap((slot) => slot.slot ?? []);
-    if (start && warnings.length && !await confirmDialog('Check printer setup', warnings.join('\n'), ['Print anyway', 'Cancel'])) return;
+    if (start && warnings.length && !await confirmDialog(ja ? 'プリンター設定の確認' : 'Check printer setup', warnings.join('\n'), ja ? ['このままプリント', 'キャンセル'] : ['Print anyway', 'Cancel'])) return;
     const options = { ...printOptions, ...(fault ? { accept: [fault.text] } : {}), ...(ad5x && start ? { ifs_slots: useIFS ? ifsSlots : {}, override } : {}),
       ...(bambu && start && match ? { trays: Object.fromEntries(match.slots.flatMap((slot) => slot.tray ? [[slot.filament, slot.tray.key]] : [])), override } : {}) };
     savePreferences({ [OPTIONS_KEY]: { ...savedOptions(), [printer]: { leveling, flowCali, vibration, timelapse, useIFS } } });
@@ -329,18 +337,19 @@ function SendView({ close, printer, head, edit, match, matchError, fault, note, 
 
   const mine = transfer && transfer.printer === printer && transfer.job === jobId ? transfer : null;
   const shownTransfer = useStore((s) => (mine && s.printerConnections.transfers.find((t) => t.id === mine.id)) || mine);
-  const outcome = shownTransfer ? sendOutcome(shownTransfer) : busy ? { tone: 'progress' as const, title: `Sending to ${connection.name}`, detail: 'Connecting to the printer…' } : null;
+  const outcome = shownTransfer ? sendOutcome(shownTransfer) : busy ? { tone: 'progress' as const, title: ja ? `${connection.name} へ送信中` : `Sending to ${connection.name}`, detail: ja ? 'プリンターに接続中…' : 'Connecting to the printer…' } : null;
   const running = status?.online && (status.state === 'printing' || status.state === 'paused' || status.state === 'busy');
-  const blocked = !jobId || !jobReady ? 'Slice your plate first before sending it to the printer.' : !fits ? `${KIND_LABEL[kind]} takes .${connectionOutput(kind)} files; this printer profile exports .${output}.` : '';
+  const blocked = !jobId || !jobReady ? (ja ? 'プリンターへ送信する前にプレートをスライスしてください。' : 'Slice your plate first before sending it to the printer.')
+    : !fits ? (ja ? `${KIND_LABEL[kind]} は .${connectionOutput(kind)} ファイルのみ対応していますが、このプリンタープロファイルは .${output} を書き出します。` : `${KIND_LABEL[kind]} takes .${connectionOutput(kind)} files; this printer profile exports .${output}.`) : '';
   const nozzleMap = sliced?.mapping?.filament_map;
   const unmappedNozzle = nozzleMap && [...usedSlots].filter((n) => !(nozzleMap[n - 1] > 0));
-  const nozzleNote = !bambu || !multiNozzle || !jobReady ? null : !sliced ? { error: false, text: 'Checking nozzle settings from slice…' }
+  const nozzleNote = !bambu || !multiNozzle || !jobReady ? null : !sliced ? { error: false, text: ja ? 'スライス結果からノズル設定を確認中…' : 'Checking nozzle settings from slice…' }
     : sliced.error ? { error: true, text: sliced.error }
-    : !nozzleMap ? { error: true, text: "This slice doesn't say which nozzle each filament uses. Slice again." }
-    : unmappedNozzle?.length ? { error: true, text: `Filament ${unmappedNozzle.join(', ')} ${unmappedNozzle.length > 1 ? "aren't" : "isn't"} assigned to a nozzle in this slice. Slice again.` } : null;
+    : !nozzleMap ? { error: true, text: ja ? 'このスライス結果には各フィラメントの使用ノズル情報が含まれていません。再度スライスしてください。' : "This slice doesn't say which nozzle each filament uses. Slice again." }
+    : unmappedNozzle?.length ? { error: true, text: ja ? `このスライスではフィラメント ${unmappedNozzle.join('、')} にノズルが割り当てられていません。再度スライスしてください。` : `Filament ${unmappedNozzle.join(', ')} ${unmappedNozzle.length > 1 ? "aren't" : "isn't"} assigned to a nozzle in this slice. Slice again.` } : null;
   const needsNozzleMap = !!nozzleNote;
   const needsMap = needsNozzleMap || bambu && !mapped;
-  const facts = [`Plate ${plateIndex}`, ...(jobReady && stats.timeS ? [spacedTime(stats.timeS)] : []), ...(jobReady && stats.grams ? [`${stats.grams.toFixed(1)} g`] : [])].join(SEP);
+  const facts = [ja ? `プレート ${plateIndex}` : `Plate ${plateIndex}`, ...(jobReady && stats.timeS ? [spacedTime(stats.timeS)] : []), ...(jobReady && stats.grams ? [`${stats.grams.toFixed(1)} g`] : [])].join(SEP);
   const file = <p className="send-file" title={exportFilename()}><span>{exportFilename()}</span><span>{facts}</span></p>;
 
   if (outcome && (busy || sendState.value === 'sent' || mine?.state === 'failed' || mine?.state === 'cancelled'))
@@ -350,50 +359,50 @@ function SendView({ close, printer, head, edit, match, matchError, fault, note, 
       {head}
       {file}
       {risks.map((risk) => <div key={risk} className="warning-text">{risk}</div>)}
-      {details.length > 0 && <div className="send-meta"><button type="button" className="link" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>{showDetails ? 'Hide details' : 'Details'}</button>{showDetails && details.map((line) => <div key={line}>{line}</div>)}</div>}
+      {details.length > 0 && <div className="send-meta"><button type="button" className="link" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>{showDetails ? (ja ? '詳細を隠す' : 'Hide details') : (ja ? '詳細' : 'Details')}</button>{showDetails && details.map((line) => <div key={line}>{line}</div>)}</div>}
       {(status?.state === 'finished' || status?.state === 'failed') && <>
-        <p className="send-note">The last print may still be on the plate.</p>
-        <DeviceCamera printer={printer} light={status.light} lightLabel="Light" cameraLabel={capabilities.cameraLabel} busy={!status.online}
+        <p className="send-note">{ja ? '前回の造形物がプレート上に残っている可能性があります。' : 'The last print may still be on the plate.'}</p>
+        <DeviceCamera printer={printer} light={status.light} lightLabel={ja ? 'ライト' : 'Light'} cameraLabel={capabilities.cameraLabel} busy={!status.online}
           onLight={() => void controlDevice(printer, { control: 'light', value: status.light ? 0 : 1 }).catch((e) => toast('senddialog_failed', { detail: errorText(e) }))} />
       </>}
       {nozzleNote && <div className={nozzleNote.error ? 'warning-text' : 'send-meta'} role={nozzleNote.error ? 'alert' : 'status'}>{nozzleNote.text}</div>}
       {blocked && <div className="warning-text">{blocked}</div>}
       {note}
-      {bambu && fits && <div className="send-options" role="group" aria-label="Print options">
-        <label className="modal-check"><Check checked={leveling} disabled={busy} onCheckedChange={setLeveling} />Bed leveling</label>
-        <label className="modal-check"><Check checked={flowCali} disabled={busy} onCheckedChange={setFlowCali} />Flow calibration</label>
-        <label className="modal-check"><Check checked={vibration} disabled={busy} onCheckedChange={setVibration} />Vibration calibration</label>
-        {capabilities.timelapse && <label className="modal-check"><Check checked={timelapse} disabled={busy} onCheckedChange={setTimelapse} />Timelapse</label>}
-        {swaps && <label className="modal-check" title="The printer pauses at each color change so you can swap the external spool."><Check checked={externalChange && !offline} disabled={busy || offline} onCheckedChange={setExternalChange} />Multi-color with external</label>}
+      {bambu && fits && <div className="send-options" role="group" aria-label={ja ? 'プリントオプション' : 'Print options'}>
+        <label className="modal-check"><Check checked={leveling} disabled={busy} onCheckedChange={setLeveling} />{ja ? 'ベッドレベリング' : 'Bed leveling'}</label>
+        <label className="modal-check"><Check checked={flowCali} disabled={busy} onCheckedChange={setFlowCali} />{ja ? 'フローキャリブレーション' : 'Flow calibration'}</label>
+        <label className="modal-check"><Check checked={vibration} disabled={busy} onCheckedChange={setVibration} />{ja ? '振動キャリブレーション' : 'Vibration calibration'}</label>
+        {capabilities.timelapse && <label className="modal-check"><Check checked={timelapse} disabled={busy} onCheckedChange={setTimelapse} />{ja ? 'タイムラプス' : 'Timelapse'}</label>}
+        {swaps && <label className="modal-check" title={ja ? 'カラー変更のたびにプリンターが一時停止し、外部スプールを交換できます。' : 'The printer pauses at each color change so you can swap the external spool.'}><Check checked={externalChange && !offline} disabled={busy || offline} onCheckedChange={setExternalChange} />{ja ? '外部スプールでマルチカラー' : 'Multi-color with external'}</label>}
       </div>}
-      {flashforge && fits && <div className="send-options" role="group" aria-label="Print options">
-        <label className="modal-check"><Check checked={leveling} disabled={busy} onCheckedChange={setLeveling} />Bed leveling</label>
-        {ad5x && <label className="modal-check"><Check checked={useIFS} disabled={busy} onCheckedChange={setUseIFS} />Use IFS</label>}
+      {flashforge && fits && <div className="send-options" role="group" aria-label={ja ? 'プリントオプション' : 'Print options'}>
+        <label className="modal-check"><Check checked={leveling} disabled={busy} onCheckedChange={setLeveling} />{ja ? 'ベッドレベリング' : 'Bed leveling'}</label>
+        {ad5x && <label className="modal-check"><Check checked={useIFS} disabled={busy} onCheckedChange={setUseIFS} />{ja ? 'IFS を使用' : 'Use IFS'}</label>}
       </div>}
-      {elegoo && fits && <div className="send-options" role="group" aria-label="Print options">
-        <label className="modal-check"><Check checked={leveling} disabled={busy} onCheckedChange={setLeveling} />Bed leveling</label>
-        <label className="modal-check"><Check checked={timelapse} disabled={busy} onCheckedChange={setTimelapse} />Timelapse</label>
+      {elegoo && fits && <div className="send-options" role="group" aria-label={ja ? 'プリントオプション' : 'Print options'}>
+        <label className="modal-check"><Check checked={leveling} disabled={busy} onCheckedChange={setLeveling} />{ja ? 'ベッドレベリング' : 'Bed leveling'}</label>
+        <label className="modal-check"><Check checked={timelapse} disabled={busy} onCheckedChange={setTimelapse} />{ja ? 'タイムラプス' : 'Timelapse'}</label>
       </div>}
-      {fits && (mapped ? !ad5x || useIFS : bambu) && <section className="send-section" aria-label="Filaments"><div className="send-section-head"><h3>Filaments</h3></div>
+      {fits && (mapped ? !ad5x || useIFS : bambu) && <section className="send-section" aria-label={ja ? 'フィラメント' : 'Filaments'}><div className="send-section-head"><h3>{ja ? 'フィラメント' : 'Filaments'}</h3></div>
         {mapped ? <FilamentMap match={match!} names={filaments.map((f) => f.name)} disabled={busy} onPick={pick} />
-          : matchError || amsError ? <p className="warning-text">{`Oops! Couldn't read your printer's slots: ${matchError || amsError}`}</p>
-          : <ul className="print-map" role="status" aria-busy="true" aria-label="Checking your printer's slots…">{listed.map(({ f, i }) => <li key={i}><SlotChip n={i + 1} colour={f.color} /><span className="send-filament-name">{f.name || f.type}</span><span/><Skeleton width={96} height={12}/></li>)}</ul>}
+          : matchError || amsError ? <p className="warning-text">{ja ? `プリンターのスロットを読み込めませんでした: ${matchError || amsError}` : `Oops! Couldn't read your printer's slots: ${matchError || amsError}`}</p>
+          : <ul className="print-map" role="status" aria-busy="true" aria-label={ja ? 'プリンターのスロットを確認中…' : "Checking your printer's slots…"}>{listed.map(({ f, i }) => <li key={i}><SlotChip n={i + 1} colour={f.color} /><span className="send-filament-name">{f.name || f.type}</span><span/><Skeleton width={96} height={12}/></li>)}</ul>}
       </section>}
-      {match && !mapped && !bambu && fits && !blockedMatch(match) && match.slots.length > 0 && <p className="send-note">Load {materialText(match.slots)} on {match.name}.</p>}
+      {match && !mapped && !bambu && fits && !blockedMatch(match) && match.slots.length > 0 && <p className="send-note">{ja ? `${match.name} に ${materialText(match.slots)} をセットしてください。` : `Load ${materialText(match.slots)} on ${match.name}.`}</p>}
       {materialBlocks.map((text) => <div key={text} className="warning-text" role="alert">{text}</div>)}
       {warnings.map((warning) => <div key={warning} className="warning-text">{warning}</div>)}
-      {running && <p className="send-note" role="status">{match?.name ?? connection.name} is {status!.state === 'paused' ? 'paused mid-print' : 'printing'}. Add this print to the queue, or use Upload only right now.</p>}
+      {running && <p className="send-note" role="status">{ja ? `${match?.name ?? connection.name} は現在${status!.state === 'paused' ? 'プリント一時停止中' : 'プリント中'}です。キューに追加するか、「アップロードのみ」を使用してください。` : `${match?.name ?? connection.name} is ${status!.state === 'paused' ? 'paused mid-print' : 'printing'}. Add this print to the queue, or use Upload only right now.`}</p>}
       {queue.failure && <div role="alert" className="warning-text">{queue.failure}</div>}
       {error && <div role="alert" className="warning-text">{sentence(error)}</div>}
     </ModalBody>
     <ModalFooter>
-      {sendState.value === 'failed' && <button type="button" className="btn" onClick={() => void printerSend.retry()}>Reconnect</button>}
+      {sendState.value === 'failed' && <button type="button" className="btn" onClick={() => void printerSend.retry()}>{ja ? '再接続' : 'Reconnect'}</button>}
       {kind === 'bambu-connect' ? (window.orcaDesktop?.bambuConnect
-        ? <button type="button" className="btn-primary" disabled={!!blocked || held || !!working} onClick={() => void handOff()}>Open in Bambu Connect</button>
-        : <button type="button" className="btn-primary" disabled={!!blocked || held} onClick={() => void download('gcode.3mf')}>Download .gcode.3mf</button>) : <>
-        <button type="button" className="btn" disabled={busy || queue.busy || !!blocked || held || !match || !canQueue(match)} onClick={() => void queue.add(printer, setupName(printer), printOptions)}>Add to queue</button>
-        <button type="button" className="btn" disabled={busy || !!blocked || held} onClick={() => void send(false)}>Upload only</button>
-        <button type="button" className="btn-primary" disabled={busy || !!blocked || held || needsMap || running || !!materialBlocks.length} onClick={() => void send(true)}>Print</button>
+        ? <button type="button" className="btn-primary" disabled={!!blocked || held || !!working} onClick={() => void handOff()}>{ja ? 'Bambu Connect で開く' : 'Open in Bambu Connect'}</button>
+        : <button type="button" className="btn-primary" disabled={!!blocked || held} onClick={() => void download('gcode.3mf')}>{ja ? '.gcode.3mf をダウンロード' : 'Download .gcode.3mf'}</button>) : <>
+        <button type="button" className="btn" disabled={busy || queue.busy || !!blocked || held || !match || !canQueue(match)} onClick={() => void queue.add(printer, setupName(printer), printOptions)}>{ja ? 'キューに追加' : 'Add to queue'}</button>
+        <button type="button" className="btn" disabled={busy || !!blocked || held} onClick={() => void send(false)}>{ja ? 'アップロードのみ' : 'Upload only'}</button>
+        <button type="button" className="btn-primary" disabled={busy || !!blocked || held || needsMap || running || !!materialBlocks.length} onClick={() => void send(true)}>{ja ? 'プリント' : 'Print'}</button>
       </>}
     </ModalFooter>
   </>;

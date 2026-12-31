@@ -1,13 +1,14 @@
 import { Check } from './Check';
 import { useEffect, useState } from 'react';
 import { loadHead, loadHeadJson, maxSlope, saveUserHead, slopeMap, type Head, type HeadBox } from '../heads';
+import { getLocale, useLocale } from '../i18n';
 import { toast } from '../state/store';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
 
 const decimal = (n: number) => { const r = Math.round(n * 1e6) / 1e6; return String(r === 0 ? 0 : r); };
 function number(text: string) {
   const v = Number(text.trim());
-  if (text.trim() === '' || !Number.isFinite(v)) throw new Error('Oops! Enter a number here.');
+  if (text.trim() === '' || !Number.isFinite(v)) throw new Error(getLocale() === 'ja' ? '数値を入力してください。' : 'Oops! Enter a number here.');
   return v;
 }
 
@@ -18,7 +19,7 @@ const toRow = (b: HeadBox): Row => ({
 });
 function toBox(r: Row): HeadBox {
   const [z0, z1, cx, cy, hx, hy] = r.v.map(number);
-  if (hx < 0 || hy < 0 || z1 < z0) throw new Error('Half-widths can\'t be negative, and Z max needs to be at least Z min.');
+  if (hx < 0 || hy < 0 || z1 < z0) throw new Error(getLocale() === 'ja' ? '半幅は負の値にできず、Z 最大は Z 最小以上である必要があります。' : 'Half-widths can\'t be negative, and Z max needs to be at least Z min.');
   return { name: r.name, min: [cx - hx, cy - hy, z0], max: [cx + hx, cy + hy, z1], ...(r.ix && { infinite_x: true }), ...(r.iy && { infinite_y: true }), ...(r.nozzle && { nozzle: true }) };
 }
 type Measured = {
@@ -36,9 +37,10 @@ type Measured = {
 const EMPTY_MEASURED: Measured = { uniform: true, angle: '15', xp: '15', xn: '15', yp: '15', yn: '15', radius: '40', gantry: '20', nozzle: '0.5' };
 
 function parseMeasured(m: Measured) {
+  const ja = getLocale() === 'ja';
   const angle = (text: string) => {
     const v = number(text);
-    if (v <= 0 || v >= 90) throw new Error('Side angles need to be between 0° and 90°.');
+    if (v <= 0 || v >= 90) throw new Error(ja ? '側面角度は 0° より大きく 90° 未満にしてください。' : 'Side angles need to be between 0° and 90°.');
     return v;
   };
   const xp = m.uniform ? angle(m.angle) : angle(m.xp);
@@ -46,12 +48,12 @@ function parseMeasured(m: Measured) {
   const yp = m.uniform ? xp : angle(m.yp);
   const yn = m.uniform ? xp : angle(m.yn);
   const radius = number(m.radius);
-  if (radius <= 0) throw new Error('Envelope radius needs to be greater than 0.');
+  if (radius <= 0) throw new Error(ja ? '外包半径は 0 より大きくする必要があります。' : 'Envelope radius needs to be greater than 0.');
   const gantry = m.gantry.trim() === '' ? 0 : number(m.gantry);
-  if (gantry < 0) throw new Error('Gantry height can\'t be negative.');
+  if (gantry < 0) throw new Error(ja ? 'ガントリー高さは負の値にできません。' : 'Gantry height can\'t be negative.');
   const nozzle = number(m.nozzle);
-  if (nozzle <= 0) throw new Error('Nozzle tip radius needs to be greater than 0.');
-  if (nozzle > radius) throw new Error('Nozzle tip radius can\'t exceed envelope radius.');
+  if (nozzle <= 0) throw new Error(ja ? 'ノズル先端半径は 0 より大きくする必要があります。' : 'Nozzle tip radius needs to be greater than 0.');
+  if (nozzle > radius) throw new Error(ja ? 'ノズル先端半径は外包半径を超えることはできません。' : 'Nozzle tip radius can\'t exceed envelope radius.');
   return { xp, xn, yp, yn, radius, gantry, nozzle };
 }
 
@@ -112,6 +114,7 @@ function deriveMeasured(head: Head, json: Record<string, unknown> | null): Measu
 }
 
 const COLUMNS = ['Component', 'Z min (mm)', 'Z max (mm)', 'Center X (mm)', 'Center Y (mm)', 'Half X (mm)', 'Half Y (mm)', 'Infinite X', 'Infinite Y', 'Nozzle'];
+const COLUMNS_JA = ['コンポーネント', 'Z 最小 (mm)', 'Z 最大 (mm)', '中心 X (mm)', '中心 Y (mm)', '半幅 X (mm)', '半幅 Y (mm)', '無限 X', '無限 Y', 'ノズル'];
 
 const footprint = (b: HeadBox, lateral: number) => {
   const grow = b.nozzle ? 0 : lateral;
@@ -123,9 +126,10 @@ const projection = (b: HeadBox, grow: number, ux: number, uy: number) => {
 };
 
 function fromSlopeStar(base: Head, samples: { azimuth: number; slope: number }[], gap: number, date: string): Head {
+  const ja = getLocale() === 'ja';
   for (const s of samples)
-    if (!Number.isFinite(s.slope) || s.slope < 0 || s.slope >= Math.PI / 2) throw new Error('Clean slope angles need to be between 0° and 90°.');
-  if (!(gap > 0) || !base.boxes.length) throw new Error('Pick a valid base print head and a layer height above 0 first.');
+    if (!Number.isFinite(s.slope) || s.slope < 0 || s.slope >= Math.PI / 2) throw new Error(ja ? '正常にプリントできた傾斜角は 0° 以上 90° 未満にしてください。' : 'Clean slope angles need to be between 0° and 90°.');
+  if (!(gap > 0) || !base.boxes.length) throw new Error(ja ? '有効なベースプリントヘッドと 0 より大きい積層ピッチを指定してください。' : 'Pick a valid base print head and a layer height above 0 first.');
   const out: Head = { ...base, boxes: base.boxes.map((b) => ({ ...b, min: [...b.min] as HeadBox['min'], max: [...b.max] as HeadBox['max'] })) };
   const finite = out.boxes.filter((b) => !b.infinite_x && !b.infinite_y);
   for (const box of finite) {
@@ -147,13 +151,14 @@ function fromSlopeStar(base: Head, samples: { azimuth: number; slope: number }[]
       const limit = (gap + box.min[2] - (box.nozzle ? 0 : out.margin)) / p;
       if (limit < best) { best = limit; binding = box; proj = p; }
     }
-    if (!binding) throw new Error('The selected base print head is missing clearance geometry for one of the directions.');
+    if (!binding) throw new Error(ja ? '選択したベースプリントヘッドには、いずれかの方向のクリアランス形状が定義されていません。' : 'The selected base print head is missing clearance geometry for one of the directions.');
     binding.min[2] = Math.tan(s.slope) * proj - gap + (binding.nozzle ? 0 : out.margin) - 1e-10;
   }
   return { ...out, calibrated: true, provenance: `slope star ${date}, base ${base.id}` };
 }
 
 function SlopePlot({ head, gap }: { head: Head | null; gap: number }) {
+  const ja = useLocale() === 'ja';
   const size = 300, c = size / 2, radius = c - 30;
   const slopes = head && gap > 0 ? slopeMap(head, 72, gap) : null;
   const points = slopes?.map((s, i) => {
@@ -162,7 +167,7 @@ function SlopePlot({ head, gap }: { head: Head | null; gap: number }) {
   }).join(' ');
   return (
     <figure className="head-plot">
-      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Clean slope limit by direction">
+      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={ja ? '方向別の最大傾斜角制限' : 'Clean slope limit by direction'}>
         {[30, 60, 90].map((a) => <g key={a}><circle cx={c} cy={c} r={(radius * a) / 90} fill="none" className="plot-grid" />
           <text x={c + (radius * a) / 90 + 2} y={c - 2} fontSize="11" fill="currentColor">{a}°</text></g>)}
         <path d={`M ${c - radius} ${c} H ${c + radius} M ${c} ${c - radius} V ${c + radius}`} className="plot-grid" />
@@ -171,9 +176,9 @@ function SlopePlot({ head, gap }: { head: Head | null; gap: number }) {
         <text x={c - 8} y={c - radius - 6} fontSize="11" fill="currentColor">+Y</text>
         <text x={c - 8} y={c + radius + 14} fontSize="11" fill="currentColor">-Y</text>
         {points && <polygon points={points} style={{ fill: 'color-mix(in srgb, var(--accent) 18%, transparent)', stroke: 'var(--accent-text)' }} strokeWidth="1.5" />}
-        {!slopes && <text x={6} y={16} fontSize="11" fill="currentColor">Enter valid values to preview slope limits.</text>}
+        {!slopes && <text x={6} y={16} fontSize="11" fill="currentColor">{ja ? '有効な値を入力すると傾斜角制限をプレビューします。' : 'Enter valid values to preview slope limits.'}</text>}
       </svg>
-      {slopes && <figcaption>Min {((Math.min(...slopes) * 180) / Math.PI).toFixed(1)}°</figcaption>}
+      {slopes && <figcaption>{ja ? '最小' : 'Min'} {((Math.min(...slopes) * 180) / Math.PI).toFixed(1)}°</figcaption>}
     </figure>
   );
 }
@@ -184,7 +189,15 @@ const SLOPE_STAR_TEXT = `For a head that reaches further on one side. Most print
 3. For each direction, counterclockwise from +X, enter the last angle that printed clean, or 0° if none did.
 Apply fits the head to these angles; a component shared by several directions can lower the limit in the others. Save it under a new head ID to keep it.`;
 
+const SLOPE_STAR_TEXT_JA = `片側に張り出しが大きいヘッド向けの設定です。ほとんどのプリンターでは「キャリブレーション > ノンプレーナー > ヘッドクリアランス」のみで十分です。
+1. ヘッドプロファイルタブでヘッド形状とマージンを確認します。
+2. そこに表示されている積層ピッチで resources/calib/nonplanar/slope_star.stl をプリントします。8 方向のくさびが段階的に急斜面になり、ヘッドが干渉する位置の細い柱に擦れ跡が付きます。
+3. +X から反時計回りの各方向について、擦れずにきれいにプリントできた最後の角度（すべて擦れた場合は 0°）を入力します。
+「コンポーネントに適用」でこれらの角度に合わせてヘッド形状をフィッティングします。複数方向で共有されるコンポーネントは他方向の上限も下げることがあります。新しいヘッド ID で保存してください。`;
+
 export default function HeadDialog({ id, layerHeight, close, onSaved }: { id: string; layerHeight: number; close: () => void; onSaved: (id: string) => void }) {
+  const ja = useLocale() === 'ja';
+  const columns = ja ? COLUMNS_JA : COLUMNS;
   const [load, setLoad] = useState<{ state: 'loading' | 'missing' } | { state: 'failed'; error: string } | { state: 'ready' | 'saving'; head: Head; json: Record<string, unknown> }>({ state: 'loading' });
   const base = 'head' in load ? { head: load.head, json: load.json } : load.state === 'loading' ? undefined : null;
   const [rows, setRows] = useState<Row[]>([]);
@@ -249,10 +262,10 @@ export default function HeadDialog({ id, layerHeight, close, onSaved }: { id: st
   };
   const readHead = (): Head => {
     const margin = number(fields.margin), lateral = number(fields.lateral);
-    if (margin < 0 || lateral < 0) throw new Error('Clearance margins can\'t be negative.');
+    if (margin < 0 || lateral < 0) throw new Error(ja ? 'クリアランスマージンは負の値にできません。' : 'Clearance margins can\'t be negative.');
     return { ...base!.head, id: fields.id, name: fields.name, margin, lateral_margin: lateral, calibrated, provenance, boxes: rows.map(toBox) };
   };
-  const readGap = () => { const g = number(fields.gap); if (g <= 0) throw new Error('Layer height needs to be greater than 0.'); return g; };
+  const readGap = () => { const g = number(fields.gap); if (g <= 0) throw new Error(ja ? '積層ピッチは 0 より大きくする必要があります。' : 'Layer height needs to be greater than 0.'); return g; };
   const switchPage = (next: number) => {
     if (next === 0 && boxesDirty && base) {
       try {
@@ -287,7 +300,7 @@ export default function HeadDialog({ id, layerHeight, close, onSaved }: { id: st
     try {
       if (page === 0 && measuredError) throw new Error(measuredError);
       const head = readHead();
-      if (!/^[A-Za-z0-9_-]+$/.test(head.id)) throw new Error('Print head IDs can only use letters, numbers, hyphens (-), and underscores (_).');
+      if (!/^[A-Za-z0-9_-]+$/.test(head.id)) throw new Error(ja ? 'プリントヘッド ID には半角英数字・ハイフン (-)、アンダースコア (_) のみ使用できます。' : 'Print head IDs can only use letters, numbers, hyphens (-), and underscores (_).');
       const json: Record<string, unknown> = { ...base!.json, id: head.id, name: head.name, calibrated: head.calibrated, margin: head.margin, lateral_margin: head.lateral_margin, boxes: head.boxes };
       if (tipFlatRadius !== null) {
         const prevNozzle = base!.json.nozzle && typeof base!.json.nozzle === 'object' ? (base!.json.nozzle as Record<string, unknown>) : {};
@@ -304,42 +317,42 @@ export default function HeadDialog({ id, layerHeight, close, onSaved }: { id: st
     }
   };
   return (
-    <Modal size="xl" label="Print head" onClose={close}>
-      <ModalTitle title="Print head" onClose={close} />
+    <Modal size="xl" label={ja ? 'プリントヘッド' : 'Print head'} onClose={close}>
+      <ModalTitle title={ja ? 'プリントヘッド' : 'Print head'} onClose={close} />
       <ModalBody>
-        {base === undefined && <p role="status">Loading head…</p>}
-        {load.state === 'missing' && <p role="alert">“{id}” isn't in the print head library—using the safe generic print head instead.</p>}
-        {load.state === 'failed' && <p role="alert">Oops! Couldn't load that print head: {load.error}</p>}
+        {base === undefined && <p role="status">{ja ? 'ヘッドを読み込み中…' : 'Loading head…'}</p>}
+        {load.state === 'missing' && <p role="alert">{ja ? `「${id}」はプリントヘッドライブラリに見つからないため、安全な汎用プリントヘッドを使用します。` : `“${id}” isn't in the print head library—using the safe generic print head instead.`}</p>}
+        {load.state === 'failed' && <p role="alert">{ja ? `プリントヘッドを読み込めませんでした: ${load.error}` : `Oops! Couldn't load that print head: ${load.error}`}</p>}
         {base && <>
           <div className="head-identity">
             <label className="form-row"><span>ID</span><input className="text" value={fields.id} onChange={field('id')} /></label>
-            <label className="form-row"><span>Name</span><input className="text" value={fields.name} onChange={field('name')} /></label>
+            <label className="form-row"><span>{ja ? '名前' : 'Name'}</span><input className="text" value={fields.name} onChange={field('name')} /></label>
           </div>
-          <span className="seg head-tabs" role="tablist" aria-label="Head">
-            {['Angles', 'Components', 'Per-direction fit'].map((p, i) => <button key={p} type="button" role="tab" aria-selected={i === page} aria-checked={i === page} onClick={() => switchPage(i)}>{p}</button>)}
+          <span className="seg head-tabs" role="tablist" aria-label={ja ? 'ヘッド' : 'Head'}>
+            {(ja ? ['角度', 'コンポーネント', '方向別フィット'] : ['Angles', 'Components', 'Per-direction fit']).map((p, i) => <button key={p} type="button" role="tab" aria-selected={i === page} aria-checked={i === page} onClick={() => switchPage(i)}>{p}</button>)}
           </span>
           {page === 0 && (
             <div className="modal-split">
               <div className="modal-fields head-fields">
                 <label className="modal-check">
                   <Check checked={measured.uniform} onCheckedChange={setUniform} />
-                  <span>Uniform angle</span>
+                  <span>{ja ? '全方向で均一な角度' : 'Uniform angle'}</span>
                 </label>
                 {measured.uniform ? (
-                  <label className="form-row"><span>Side angle</span><span className="modal-unit"><input className="text num" value={measured.angle} onChange={measuredField('angle')} /><span>°</span></span></label>
+                  <label className="form-row"><span>{ja ? '側面角度' : 'Side angle'}</span><span className="modal-unit"><input className="text num" value={measured.angle} onChange={measuredField('angle')} /><span>°</span></span></label>
                 ) : <>
-                  <label className="form-row"><span>+X right</span><span className="modal-unit"><input className="text num" value={measured.xp} onChange={measuredField('xp')} /><span>°</span></span></label>
-                  <label className="form-row"><span>-X left</span><span className="modal-unit"><input className="text num" value={measured.xn} onChange={measuredField('xn')} /><span>°</span></span></label>
-                  <label className="form-row"><span>+Y back</span><span className="modal-unit"><input className="text num" value={measured.yp} onChange={measuredField('yp')} /><span>°</span></span></label>
-                  <label className="form-row"><span>-Y front</span><span className="modal-unit"><input className="text num" value={measured.yn} onChange={measuredField('yn')} /><span>°</span></span></label>
+                  <label className="form-row"><span>{ja ? '+X 右' : '+X right'}</span><span className="modal-unit"><input className="text num" value={measured.xp} onChange={measuredField('xp')} /><span>°</span></span></label>
+                  <label className="form-row"><span>{ja ? '-X 左' : '-X left'}</span><span className="modal-unit"><input className="text num" value={measured.xn} onChange={measuredField('xn')} /><span>°</span></span></label>
+                  <label className="form-row"><span>{ja ? '+Y 奥' : '+Y back'}</span><span className="modal-unit"><input className="text num" value={measured.yp} onChange={measuredField('yp')} /><span>°</span></span></label>
+                  <label className="form-row"><span>{ja ? '-Y 手前' : '-Y front'}</span><span className="modal-unit"><input className="text num" value={measured.yn} onChange={measuredField('yn')} /><span>°</span></span></label>
                 </>}
-                <label className="form-row"><span>Envelope radius</span><span className="modal-unit"><input className="text num" value={measured.radius} onChange={measuredField('radius')} /><span>mm</span></span></label>
-                <label className="form-row"><span>Gantry height above nozzle</span><span className="modal-unit"><input className="text num" value={measured.gantry} onChange={measuredField('gantry')} /><span>mm</span></span></label>
-                <label className="form-row"><span>Nozzle tip radius</span><span className="modal-unit"><input className="text num" value={measured.nozzle} onChange={measuredField('nozzle')} /><span>mm</span></span></label>
+                <label className="form-row"><span>{ja ? '外包半径' : 'Envelope radius'}</span><span className="modal-unit"><input className="text num" value={measured.radius} onChange={measuredField('radius')} /><span>mm</span></span></label>
+                <label className="form-row"><span>{ja ? 'ノズルからのガントリー高さ' : 'Gantry height above nozzle'}</span><span className="modal-unit"><input className="text num" value={measured.gantry} onChange={measuredField('gantry')} /><span>mm</span></span></label>
+                <label className="form-row"><span>{ja ? 'ノズル先端半径' : 'Nozzle tip radius'}</span><span className="modal-unit"><input className="text num" value={measured.nozzle} onChange={measuredField('nozzle')} /><span>mm</span></span></label>
                 <div className="head-margins">
-                  <label className="form-row"><span>Vertical margin</span><span className="modal-unit"><input className="text num" value={fields.margin} onChange={field('margin')} /><span>mm</span></span></label>
-                  <label className="form-row"><span>Lateral margin</span><span className="modal-unit"><input className="text num" value={fields.lateral} onChange={field('lateral')} /><span>mm</span></span></label>
-                  <label className="form-row"><span>Layer height</span><span className="modal-unit"><input className="text num" value={fields.gap} onChange={field('gap')} /><span>mm</span></span></label>
+                  <label className="form-row"><span>{ja ? '垂直マージン' : 'Vertical margin'}</span><span className="modal-unit"><input className="text num" value={fields.margin} onChange={field('margin')} /><span>mm</span></span></label>
+                  <label className="form-row"><span>{ja ? '水平マージン' : 'Lateral margin'}</span><span className="modal-unit"><input className="text num" value={fields.lateral} onChange={field('lateral')} /><span>mm</span></span></label>
+                  <label className="form-row"><span>{ja ? '積層ピッチ' : 'Layer height'}</span><span className="modal-unit"><input className="text num" value={fields.gap} onChange={field('gap')} /><span>mm</span></span></label>
                 </div>
               </div>
               <SlopePlot head={preview} gap={gap} />
@@ -348,45 +361,45 @@ export default function HeadDialog({ id, layerHeight, close, onSaved }: { id: st
           {page === 1 && <>
             <div className="head-boxes">
               <table className="np-table head-grid">
-                <thead><tr>{COLUMNS.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                <thead><tr>{columns.map((h) => <th key={h}>{h}</th>)}</tr></thead>
                 <tbody>{rows.map((r, i) => (
                   <tr key={i} className={i === selected ? 'selected' : ''} onFocus={() => setSelected(i)} onClick={() => setSelected(i)}>
-                    <td><input className="cell" aria-label="Component" value={r.name} onChange={(e) => edit(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></td>
-                    {r.v.map((v, k) => <td key={k}><input className="cell num" aria-label={COLUMNS[k + 1]} value={v}
+                    <td><input className="cell" aria-label={ja ? 'コンポーネント' : 'Component'} value={r.name} onChange={(e) => edit(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></td>
+                    {r.v.map((v, k) => <td key={k}><input className="cell num" aria-label={columns[k + 1]} value={v}
                       onChange={(e) => edit(rows.map((x, j) => (j === i ? { ...x, v: x.v.map((y, m) => (m === k ? e.target.value : y)) } : x)))} /></td>)}
-                    {(['ix', 'iy', 'nozzle'] as const).map((k) => <td key={k}><Check aria-label={k} checked={r[k]}
+                    {(['ix', 'iy', 'nozzle'] as const).map((k, idx) => <td key={k}><Check aria-label={columns[7 + idx]} checked={r[k]}
                       onCheckedChange={(next) => edit(rows.map((x, j) => (j === i ? { ...x, [k]: next } : x)))} /></td>)}
                   </tr>
                 ))}</tbody>
               </table>
             </div>
             <div className="form-actions">
-              <button type="button" className="btn" onClick={() => edit([...rows, { name: 'New component', v: ['0', '10', '0', '0', '0', '0'], ix: false, iy: false, nozzle: false }])}>Add component</button>
-              <button type="button" className="btn-ghost" disabled={selected < 0 || selected >= rows.length} onClick={() => { edit(rows.filter((_, j) => j !== selected)); setSelected(-1); }}>Remove component</button>
+              <button type="button" className="btn" onClick={() => edit([...rows, { name: ja ? '新しいコンポーネント' : 'New component', v: ['0', '10', '0', '0', '0', '0'], ix: false, iy: false, nozzle: false }])}>{ja ? 'コンポーネントを追加' : 'Add component'}</button>
+              <button type="button" className="btn-ghost" disabled={selected < 0 || selected >= rows.length} onClick={() => { edit(rows.filter((_, j) => j !== selected)); setSelected(-1); }}>{ja ? 'コンポーネントを削除' : 'Remove component'}</button>
             </div>
             <div className="modal-split">
               <div className="modal-fields head-fields">
-                <label className="form-row"><span>Vertical margin</span><span className="modal-unit"><input id="head-margin" className="text num" value={fields.margin} onChange={field('margin')} /><span>mm</span></span></label>
-                <label className="form-row"><span>Lateral margin</span><span className="modal-unit"><input id="head-lateral" className="text num" value={fields.lateral} onChange={field('lateral')} /><span>mm</span></span></label>
-                <label className="form-row"><span>Layer height</span><span className="modal-unit"><input id="head-gap" className="text num" value={fields.gap} onChange={field('gap')} /><span>mm</span></span></label>
+                <label className="form-row"><span>{ja ? '垂直マージン' : 'Vertical margin'}</span><span className="modal-unit"><input id="head-margin" className="text num" value={fields.margin} onChange={field('margin')} /><span>mm</span></span></label>
+                <label className="form-row"><span>{ja ? '水平マージン' : 'Lateral margin'}</span><span className="modal-unit"><input id="head-lateral" className="text num" value={fields.lateral} onChange={field('lateral')} /><span>mm</span></span></label>
+                <label className="form-row"><span>{ja ? '積層ピッチ' : 'Layer height'}</span><span className="modal-unit"><input id="head-gap" className="text num" value={fields.gap} onChange={field('gap')} /><span>mm</span></span></label>
               </div>
               <SlopePlot head={preview} gap={gap} />
             </div>
           </>}
           {page === 2 && <>
-            <p className="ask-message">{SLOPE_STAR_TEXT}</p>
+            <p className="ask-message">{ja ? SLOPE_STAR_TEXT_JA : SLOPE_STAR_TEXT}</p>
             <table className="np-table head-angles">
-              <thead><tr><th>Azimuth</th><th>Last clean angle</th></tr></thead>
+              <thead><tr><th>{ja ? '方位角' : 'Azimuth'}</th><th>{ja ? '正常な最大角度' : 'Last clean angle'}</th></tr></thead>
               <tbody>{angles.map((a, i) => <tr key={i}><td className="num">{i * 45}°</td>
-                <td><input className="cell num" aria-label={`Last clean angle at ${i * 45}°`} value={a} onChange={(e) => setAngles(angles.map((x, j) => (j === i ? e.target.value : x)))} /></td></tr>)}</tbody>
+                <td><input className="cell num" aria-label={ja ? `${i * 45}° 方向の正常な最大角度` : `Last clean angle at ${i * 45}°`} value={a} onChange={(e) => setAngles(angles.map((x, j) => (j === i ? e.target.value : x)))} /></td></tr>)}</tbody>
             </table>
-            <div className="form-actions"><button type="button" className="btn" onClick={apply}>Apply to components</button></div>
+            <div className="form-actions"><button type="button" className="btn" onClick={apply}>{ja ? 'コンポーネントに適用' : 'Apply to components'}</button></div>
           </>}
         </>}
       </ModalBody>
       <ModalFooter>
-        <button type="button" className="btn" onClick={close}>Cancel</button>
-        <button type="button" className="btn-primary" disabled={load.state !== 'ready'} onClick={() => void save()}>Save head</button>
+        <button type="button" className="btn" onClick={close}>{ja ? 'キャンセル' : 'Cancel'}</button>
+        <button type="button" className="btn-primary" disabled={load.state !== 'ready'} onClick={() => void save()}>{ja ? 'ヘッドを保存' : 'Save head'}</button>
       </ModalFooter>
     </Modal>
   );

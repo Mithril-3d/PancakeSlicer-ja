@@ -6,8 +6,10 @@ import { ProfileEditor } from './ProfileEditor';
 import { draftStorageKey, projectDeltaKey, sharedDraft, updateSharedDraft } from './shared-draft';
 import { focusSetting } from './settings-focus';
 import './profile-slide-out.css';
+import { useLocale } from '../i18n';
 
 export default function ProfileSlideOut() {
+  const ja = useLocale() === 'ja';
   const target = useStore((s) => (s.tab === 'prepare' ? s.slideOut : null));
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { if (target) panel.current?.focus({ preventScroll: true }); }, [target?.at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -29,19 +31,20 @@ export default function ProfileSlideOut() {
     return () => clearTimeout(t);
   }, [target?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!target) return null;
-  return <aside ref={panel} tabIndex={-1} className="profile-slide-out" aria-label="Profile settings">
+  return <aside ref={panel} tabIndex={-1} className="profile-slide-out" aria-label={ja ? 'プロファイル設定' : 'Profile settings'}>
     <div className="pso-content"><SlideOutEditor key={`${target.type}:${target.key}`} target={target}/></div>
   </aside>;
 }
 
 function SlideOutEditor({ target: { type, key, aux } }: { target: SlideOutTarget }) {
+  const ja = useLocale() === 'ja';
   const drafts = useStore((s) => s.libraryDrafts), records = useStore((s) => s.records);
   const printer = useStore((s) => s.printer);
   const deltaKey = useStore((s) => projectDeltaKey(s, type, key));
   const answer = useStore((s) => s.resolved.answer);
   const draft = useMemo(() => sharedDraft(getState(), type, key, deltaKey, drafts[draftStorageKey(type, key, printer)]), [type, key, printer, deltaKey, drafts, records, answer]);
   const source = recordOf(getState(), type, key);
-  if (!source) return <div className="pso-missing" role="status">Looks like this profile isn't in your library anymore.</div>;
+  if (!source) return <div className="pso-missing" role="status">{ja ? 'このプロファイルはライブラリから削除されたようです。' : 'Looks like this profile isn\'t in your library anymore.'}</div>;
   return <ProfileEditor type={type} name={key} draft={draft} initialAux={aux} update={updateSharedDraft} onBack={closeSlideOut} onClose={closeSlideOut} onSavedAs={(created) => openSlideOutEditor(type, created)} foldActions
     onRemove={() => void import('./LibraryPage').then((m) => m.removePreset(type, key))}/>;
 }

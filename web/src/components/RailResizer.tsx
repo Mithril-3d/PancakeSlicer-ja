@@ -1,6 +1,8 @@
+import { useLocale } from '../i18n';
 import { RAIL_MIN, railMax, setRailWidth } from '../sidebar';
 
 export function RailResizer() {
+  const ja = useLocale() === 'ja';
   const start = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const rail = document.querySelector<HTMLElement>('.main .sidebar');
@@ -15,6 +17,6 @@ export function RailResizer() {
       document.body.classList.remove('rail-resizing'); setRailWidth(last, true); };
     target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', up);
   };
-  return <div className="rail-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize, or double-click to snap back to default width"
+  return <div className="rail-resizer" role="separator" aria-orientation="vertical" aria-label={ja ? 'サイドバーの幅を調整' : 'Resize sidebar'} title={ja ? 'ドラッグして幅を変更、ダブルクリックでデフォルト幅に戻す' : 'Drag to resize, or double-click to snap back to default width'}
     onPointerDown={start} onDoubleClick={() => setRailWidth(null)} />;
 }

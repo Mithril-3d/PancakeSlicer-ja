@@ -1,5 +1,6 @@
 import { preloadable } from '../preloadable';
 import { Suspense, useState } from 'react';
+import { useLocale } from '../i18n';
 import { setState, useStore } from '../state/store';
 import { ownWindow } from '../keys';
 import { Modal, ModalTitle } from './Modal';
@@ -47,6 +48,34 @@ const SHORTCUTS: [string, [string, string][]][] = [
   ]],
 ];
 
+const SHORTCUTS_JA: [string, string, [string, string][]][] = [
+  ['Global', '全般', [
+    [`${mod}+N`, '新規プロジェクト'], [`${mod}+O`, 'プロジェクトを開く'], [`${mod}+S`, '保存'], [`${mod}+Shift+S`, '名前を付けて保存'],
+    [`${mod}+I`, 'モデルをインポート'], [`${mod}+Enter`, 'プレートをスライス'], [`${mod}+G`, '書き出し'],
+    [`${mod}+Z`, '元に戻す'], [`${mod}+Y / ${mod}+Shift+Z`, 'やり直し'], [`${mod}+F / /`, 'プリント設定を検索'], [`${mod}+P`, '設定'],
+    [`${mod}+\\`, 'サイドバーを表示 / 非表示'], ['Tab', '準備 / プレビュー切替（3Dビュー内）'], ...(ownWindow ? [['Ctrl+Tab', '準備 / プレビュー切替'] as [string, string]] : []), ['Shift+Tab / Esc', '3Dビューから離脱'], ['?', 'ショートカット'],
+    ['0 … 6', '視点: 標準・上面・底面・正面・背面・左・右'], ['I / O', '拡大 / 縮小'],
+  ]],
+  ['Prepare', '準備', [
+    [`${mod}+A`, 'すべて選択'], ['Esc', '選択解除'], [`${mod}+C / ${mod}+X / ${mod}+V`, 'コピー / 切り取り / 貼り付け'], [`${mod}+K`, '複製'],
+    ['Del / Backspace', '削除'], [`${mod}+D / ${mod}+Del`, 'すべて削除'], ['+ / -', 'インスタンスを追加 / 削除'],
+    ['V', 'プリント可否を切り替え'], ['F2', '名前を変更'], ['A / Shift+A', 'すべてのプレート / 現在のプレートを自動配置'], ['Q / Shift+Q', '選択中 / すべての向きを自動最適化'],
+    ['矢印キー', '10 mm 移動（Shift: 1 mm）'], ['PgUp / PgDn', '45° 回転'],
+    ['M / R / S', '移動 / 回転 / スケール'], ['F', '面を底面に配置'], ['C', 'カット'], ['U', '計測'],
+    ['B', 'ブーリアン'], ['T', 'テキスト'], ['E', 'ブリムイヤー'], ['L / P / H / N', 'サポート / シーム / ファジースキン / カラーペイント'],
+    [`${mod}+E`, 'ラベル表示'], [`${mod}+Shift+Enter`, 'ワイヤーフレーム'],
+    ['左ドラッグ', '回転'], ['右ドラッグ', 'パン'], ['ホイール', 'ズーム'],
+  ]],
+  ['Painting', 'ペイント', [
+    ['C / S', '円 / 球'], ['F / G', '塗りつぶし / 隙間塗りつぶし'], ['T / H', '三角形 / 高さ範囲'], ['1 … 9', 'フィラメント'],
+  ]],
+  ['Preview', 'プレビュー', [
+    ['↑ / ↓', 'レイヤーを 1 層上下（Shift: 5 層）'], ['PgUp / PgDn', '10 レイヤー上下'], ['← / →', '移動を戻る / 進む'], ['Home / End', '最初 / 最後の移動'],
+    ['P / Shift+P', '次 / 前の一時停止'], ['T / Shift+T', '次 / 前のフィラメント交換'],
+    ['L', '単一レイヤー表示'], ['Shift+G', '指定レイヤーへ移動'], ['Space', '再生 / 一時停止'], ['ダブルクリック', 'その移動位置へジャンプ'], ['C', 'G-code ウィンドウ'],
+  ]],
+];
+
 function Keys({ keys }: { keys: string }) {
   return (
     <span className="keys">
@@ -61,17 +90,21 @@ function Keys({ keys }: { keys: string }) {
 }
 
 function Shortcuts() {
+  const ja = useLocale() === 'ja';
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const tab = useStore((s) => s.tab);
-  const pages = [...SHORTCUTS].sort(([a], [b]) => Number(b.toLowerCase() === tab) - Number(a.toLowerCase() === tab))
-    .map(([page, rows]) => [page, rows.filter(([k, what]) => !q || what.toLowerCase().includes(q) || k.toLowerCase().includes(q))] as const)
+  const source: [string, string, [string, string][]][] = ja
+    ? SHORTCUTS_JA
+    : SHORTCUTS.map(([page, rows]) => [page, page, rows]);
+  const pages = [...source].sort(([a], [b]) => Number(b.toLowerCase() === tab) - Number(a.toLowerCase() === tab))
+    .map(([, label, rows]) => [label, rows.filter(([k, what]) => !q || what.toLowerCase().includes(q) || k.toLowerCase().includes(q))] as const)
     .filter(([, rows]) => rows.length);
   return (
-    <Modal size="xl" className="shortcuts-dialog" label="Keyboard shortcuts" onClose={close} backdropClose>
-      <ModalTitle title="Keyboard shortcuts" onClose={close} />
+    <Modal size="xl" className="shortcuts-dialog" label={ja ? 'キーボードショートカット' : 'Keyboard shortcuts'} onClose={close} backdropClose>
+      <ModalTitle title={ja ? 'キーボードショートカット' : 'Keyboard shortcuts'} onClose={close} />
       <div className="shortcuts-search">
-        <input className="text" type="search" placeholder="Filter" aria-label="Filter shortcuts" value={query} data-autofocus onChange={(e) => setQuery(e.target.value)} />
+        <input className="text" type="search" placeholder={ja ? '絞り込み' : 'Filter'} aria-label={ja ? 'ショートカットを絞り込み' : 'Filter shortcuts'} value={query} data-autofocus onChange={(e) => setQuery(e.target.value)} />
       </div>
       <div className="shortcuts-body" tabIndex={0}>
         {pages.map(([page, rows]) => (
@@ -86,7 +119,7 @@ function Shortcuts() {
             </table>
           </section>
         ))}
-        {!pages.length && <div className="shortcuts-none">No match</div>}
+        {!pages.length && <div className="shortcuts-none">{ja ? '一致する項目がありません' : 'No match'}</div>}
       </div>
     </Modal>
   );

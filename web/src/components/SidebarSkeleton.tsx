@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocale } from '../i18n';
 import { useStore } from '../state/store';
 import { HeldText, Skeleton } from './Skeleton';
 import { SettingsSkeleton } from './SettingsSkeleton';
@@ -14,10 +15,10 @@ import './picker/picker.css';
 import './menu.css';
 
 const head = (title: string) => <header className="rail-head"><h2 className="rail-title"><span className="rail-fold"><span className="caret"/><span className="rail-title-text">{title}</span></span></h2></header>;
-const printerPicker = (lines: { name: string; sub: string } | null) => lines
+const printerPicker = (lines: { name: string; sub: string } | null, ja: boolean) => lines
   ? <span className="pk-trigger dropdown" aria-hidden="true" style={{ flex: '1 1 0' }}><span className="pk-name">{lines.name}</span><span className="pk-sub">{lines.sub}</span></span>
-  : <span className="pk-trigger dropdown skel-block" aria-hidden="true" style={{ flex: '1 1 0' }}><HeldText className="pk-name" text="Printer"/><HeldText className="pk-sub" text="0.4 mm"/></span>;
-const printerRow = (live: boolean, lines: { name: string; sub: string } | null) => <div className="rail-row rail-printer"><div className="rail-lead"><Skeleton block className="rail-cover"/>{live && <span className="printer-live"><span className="printer-live-text status-text"><Skeleton width={40} style={{ display: 'inline-block' }}/></span></span>}</div><div className="rail-printer-controls">{printerPicker(lines)}</div></div>;
+  : <span className="pk-trigger dropdown skel-block" aria-hidden="true" style={{ flex: '1 1 0' }}><HeldText className="pk-name" text={ja ? 'プリンター' : 'Printer'}/><HeldText className="pk-sub" text="0.4 mm"/></span>;
+const printerRow = (live: boolean, lines: { name: string; sub: string } | null, ja: boolean) => <div className="rail-row rail-printer"><div className="rail-lead"><Skeleton block className="rail-cover"/>{live && <span className="printer-live"><span className="printer-live-text status-text"><Skeleton width={40} style={{ display: 'inline-block' }}/></span></span>}</div><div className="rail-printer-controls">{printerPicker(lines, ja)}</div></div>;
 const line = (width: string) => <span className="skel-line" style={{ display: 'inline-block', width }}>{'\u00a0'}</span>;
 const tilesFor = (groups: TileGroup[], live: boolean, note: BootNote | undefined) => <>
   <div className="rail-tiles" data-live={live ? '' : undefined}>{groups.map((g, k) => <div key={k} className="rail-tile-group">
@@ -41,6 +42,7 @@ function Remembered({ layout, printer, slots }: { layout: RailLayout; printer: R
 }
 
 export function SidebarSkeleton() {
+  const ja = useLocale() === 'ja';
   const aside = useRef<HTMLElement>(null), [width, setWidth] = useState<number | null>(null);
   const own = useStore((s) => s.printer), printer = bootPagePrinter() ?? own, record = useStore((s) => s.records.printers.find((p) => p.id === printer)), slots = record?.slots.length;
   const notice = bootNotice(urlProject());
@@ -59,10 +61,10 @@ export function SidebarSkeleton() {
   }, []);
   const slotRows = <>{notice && <ProjectNoticeRow notice={noticeOfWire(notice.offer)}/>}{tilesFor(tileGroups(setup, count, count + (record?.mixes?.length ?? 0)), reported || !!bootSlots?.some((b) => b.report), bootSlots?.[0]?.note)}</>;
   const hint = width === null ? null : railLayout(printer, width, slots);
-  return <aside ref={aside} className="sidebar" role="status" aria-label="Loading settings" data-layout={hint ? 'remembered' : 'generic'}>
-    {hint ? <Remembered layout={hint} printer={printerRow(live, pickerLines)} slots={<div className="rail-slots" style={{ marginTop: 0 }}>{slotRows}</div>}/> : <>
-      <section className="rail-section">{head('Printer')}{printerRow(live, pickerLines)}<div className="rail-slots">{slotRows}</div></section>
-      <section className="rail-section process-section">{head('Print settings')}{wideRow}{wideRow}<SettingsSkeleton/></section>
+  return <aside ref={aside} className="sidebar" role="status" aria-label={ja ? '設定を読み込み中' : 'Loading settings'} data-layout={hint ? 'remembered' : 'generic'}>
+    {hint ? <Remembered layout={hint} printer={printerRow(live, pickerLines, ja)} slots={<div className="rail-slots" style={{ marginTop: 0 }}>{slotRows}</div>}/> : <>
+      <section className="rail-section">{head(ja ? 'プリンター' : 'Printer')}{printerRow(live, pickerLines, ja)}<div className="rail-slots">{slotRows}</div></section>
+      <section className="rail-section process-section">{head(ja ? '印刷設定' : 'Print settings')}{wideRow}{wideRow}<SettingsSkeleton/></section>
     </>}
   </aside>;
 }

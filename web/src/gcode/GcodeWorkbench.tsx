@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n';
 import { useMemo, useState } from 'react';
 import { GroupHead, isGroupOpen, markOf, useSettingsGroups, type Mark } from '../components/SettingsGroup';
 import type { EditorView } from '@codemirror/view';
@@ -26,6 +27,7 @@ export default function GcodeWorkbench({ type, slot = 0, keys, labels, config, s
   type: PresetType; slot?: number; keys: string[]; labels: Record<string, string>; config: Config; system: Config; unsaved(key: string): boolean;
   editor?: Editor; readOnly?: boolean; fill?: boolean;
 }) {
+  const ja = useLocale() === 'ja';
   const [selected, setSelected] = useState(keys[0]);
   const [drilled, setDrilled] = useState(false);
   const [diff, setDiff] = useState(false);
@@ -50,27 +52,27 @@ export default function GcodeWorkbench({ type, slot = 0, keys, labels, config, s
   if (!fill && keys.length < 3) {
     const id = `${type}/Custom G-code`, open = isGroupOpen(id, !!editor && typeof window !== 'undefined' && window.innerWidth >= 1100);
     return <section className="optgroup gcode-group" data-collapsed={open ? undefined : ''}>
-      <GroupHead id={id} title="Custom G-code" modified={markOf(keys, unsaved)} open={open} />
+      <GroupHead id={id} title={ja ? 'カスタムG-code' : 'Custom G-code'} modified={markOf(keys, unsaved)} open={open} />
       {open && keys.map((k) => <CompactHook key={k} k={k} label={shortLabel(k)} fullLabel={labels[k] || OPTIONS[k]?.label || k} value={value(k)} template={template(k)} modified={modified(k)} readOnly={readOnly} configKeys={configKeys}
         onCommit={(t) => commit(k, t)} onReset={() => reset(k)} />)}
     </section>;
   }
   return <div className={`gcode-bench ${fill ? 'fill' : ''}`}><div className="gcode-grid" data-drilled={drilled || undefined}>
-    <div className="gcode-hooks" role="listbox" aria-label="Custom G-code">
-      {keys.map((k) => { const n = lines(value(k)); return <button key={k} type="button" role="option" aria-selected={k === key} className="gcode-hook" data-modified={modified(k)} aria-description={modified(k) === 'unsaved' ? 'Edited' : modified(k) ? 'Modified' : undefined} onClick={() => open(k)}>
+    <div className="gcode-hooks" role="listbox" aria-label={ja ? 'カスタムG-code' : 'Custom G-code'}>
+      {keys.map((k) => { const n = lines(value(k)); return <button key={k} type="button" role="option" aria-selected={k === key} className="gcode-hook" data-modified={modified(k)} aria-description={modified(k) === 'unsaved' ? (ja ? '編集済み' : 'Edited') : modified(k) ? (ja ? '変更あり' : 'Modified') : undefined} onClick={() => open(k)}>
         <span className="gcode-hook-name">{shortLabel(k)}</span>
-        <span className="gcode-hook-meta">{n ? `${n} line${n > 1 ? 's' : ''}` : 'Empty'}</span>
+        <span className="gcode-hook-meta">{n ? (ja ? `${n} 行` : `${n} line${n > 1 ? 's' : ''}`) : (ja ? '空' : 'Empty')}</span>
       </button>; })}
     </div>
     <section className="gcode-pane" aria-label={shortLabel(key)}>
       <div className="gcode-pane-head">
-        <button type="button" className="btn-ghost gcode-back" onClick={() => setDrilled(false)}>Back</button>
+        <button type="button" className="btn-ghost gcode-back" onClick={() => setDrilled(false)}>{ja ? '戻る' : 'Back'}</button>
         <h3 className="gcode-title">{shortLabel(key)}</h3>
-        <div className="gcode-tools" role="toolbar" aria-label="G-code tools">
-          {modified(key) === 'unsaved' && !readOnly && <button type="button" className="icon-btn" aria-label="Reset to template" onClick={() => { reset(key); setDiff(false); }}><Svg d={ICONS.reset} /></button>}
-          <button type="button" className="icon-btn" aria-label="Compare with template" aria-pressed={diff} onClick={() => setDiff(!diff)}><Svg d={ICONS.diff} /></button>
-          <button type="button" className="icon-btn" aria-label="Copy" onClick={() => void copyToClipboard(view?.state.doc.toString() ?? value(key))}><Svg d={ICONS.copy} /></button>
-          <button type="button" className="icon-btn" aria-label="Find" onClick={() => { if (view) { openSearchPanel(view); } }}><Svg d={ICONS.find} /></button>
+        <div className="gcode-tools" role="toolbar" aria-label={ja ? 'G-codeツール' : 'G-code tools'}>
+          {modified(key) === 'unsaved' && !readOnly && <button type="button" className="icon-btn" aria-label={ja ? 'テンプレートにリセット' : 'Reset to template'} onClick={() => { reset(key); setDiff(false); }}><Svg d={ICONS.reset} /></button>}
+          <button type="button" className="icon-btn" aria-label={ja ? 'テンプレートと比較' : 'Compare with template'} aria-pressed={diff} onClick={() => setDiff(!diff)}><Svg d={ICONS.diff} /></button>
+          <button type="button" className="icon-btn" aria-label={ja ? 'コピー' : 'Copy'} onClick={() => void copyToClipboard(view?.state.doc.toString() ?? value(key))}><Svg d={ICONS.copy} /></button>
+          <button type="button" className="icon-btn" aria-label={ja ? '検索' : 'Find'} onClick={() => { if (view) { openSearchPanel(view); } }}><Svg d={ICONS.find} /></button>
         </div>
       </div>
       <GcodeEditor key={key} optionKey={key} label={labels[key] || OPTIONS[key]?.label || key} value={value(key)} template={template(key)} diff={diff} readOnly={readOnly} configKeys={configKeys}
@@ -82,17 +84,18 @@ export default function GcodeWorkbench({ type, slot = 0, keys, labels, config, s
 function CompactHook({ k, label, fullLabel, value, template, modified, readOnly, configKeys, onCommit, onReset }: {
   k: string; label: string; fullLabel: string; value: string; template: string; modified: Mark; readOnly?: boolean; configKeys: readonly string[]; onCommit(t: string): void; onReset(): void;
 }) {
+  const ja = useLocale() === 'ja';
   const [view, setView] = useState<EditorView | null>(null), [diff, setDiff] = useState(false);
   return <div className="gcode-hook-row" data-modified={modified}>
     <span className="opt-label"><span className="opt-label-text">{label}</span></span>
     <div className="gcode-field">
-      <div className="gcode-tools is-small" role="toolbar" aria-label="G-code tools">
-        {modified === 'unsaved' && !readOnly && <button type="button" className="reset-icon" aria-label="Reset to template" onClick={() => { onReset(); setDiff(false); }}><Svg d={ICONS.reset} /></button>}
-        <button type="button" className="icon-btn" aria-label="Compare with template" aria-pressed={diff} onClick={() => setDiff(!diff)}><Svg d={ICONS.diff} /></button>
-        <button type="button" className="icon-btn" aria-label="Copy" onClick={() => void copyToClipboard(view?.state.doc.toString() ?? value)}><Svg d={ICONS.copy} /></button>
-        <button type="button" className="icon-btn" aria-label="Find" onClick={() => { if (view) openSearchPanel(view); }}><Svg d={ICONS.find} /></button>
+      <div className="gcode-tools is-small" role="toolbar" aria-label={ja ? 'G-codeツール' : 'G-code tools'}>
+        {modified === 'unsaved' && !readOnly && <button type="button" className="reset-icon" aria-label={ja ? 'テンプレートにリセット' : 'Reset to template'} onClick={() => { onReset(); setDiff(false); }}><Svg d={ICONS.reset} /></button>}
+        <button type="button" className="icon-btn" aria-label={ja ? 'テンプレートと比較' : 'Compare with template'} aria-pressed={diff} onClick={() => setDiff(!diff)}><Svg d={ICONS.diff} /></button>
+        <button type="button" className="icon-btn" aria-label={ja ? 'コピー' : 'Copy'} onClick={() => void copyToClipboard(view?.state.doc.toString() ?? value)}><Svg d={ICONS.copy} /></button>
+        <button type="button" className="icon-btn" aria-label={ja ? '検索' : 'Find'} onClick={() => { if (view) openSearchPanel(view); }}><Svg d={ICONS.find} /></button>
       </div>
-      <GcodeEditor optionKey={k} label={fullLabel} value={value} template={template} diff={diff} readOnly={readOnly} configKeys={configKeys} empty="No G-code yet" compact
+      <GcodeEditor optionKey={k} label={fullLabel} value={value} template={template} diff={diff} readOnly={readOnly} configKeys={configKeys} empty={ja ? 'G-codeはまだありません' : 'No G-code yet'} compact
         onCommit={onCommit} onView={setView} />
     </div>
   </div>;

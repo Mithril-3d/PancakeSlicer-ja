@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { useT } from '../i18n';
+import { getLocale, useT } from '../i18n';
 import { Check } from './Check';
 import { Modal, ModalBody, ModalFooter, ModalTitle } from './Modal';
 
@@ -36,10 +36,27 @@ const SKIPPED: Record<string, string> = {
   painting: 'painted colours, seams and supports',
   'objects without meshes': 'objects that have no mesh',
 };
-export const importObjectsDialog = (file: string, count: number, skipped: string[], allowNew: boolean, settings = false) =>
-  ask({ title: 'Import 3MF', message: `${file}\n${count} ${count === 1 ? 'object' : 'objects'}${skipped.length ? `\nNot imported: ${skipped.map((s) => SKIPPED[s] ?? s).join('; ')}.` : ''}`,
-    buttons: [settings ? 'Import objects and settings' : 'Import objects', 'Cancel'], ...(settings ? { alternative: 'Import objects only' } : allowNew ? { alternative: 'New project from objects' } : {}) })
-    .then((v) => v === null ? null : settings ? (v === 'alternative' ? 'import' : 'settings') : v === 'alternative' ? 'new' : 'import');
+const SKIPPED_JA: Record<string, string> = {
+  settings: 'プロジェクトのプリント設定',
+  thumbnails: 'プレビュー画像',
+  painting: 'ペイントされたカラー・シーム・サポート',
+  'objects without meshes': 'メッシュのないオブジェクト',
+};
+export const importObjectsDialog = (file: string, count: number, skipped: string[], allowNew: boolean, settings = false) => {
+  const ja = getLocale() === 'ja';
+  return ask({
+    title: ja ? '3MF をインポート' : 'Import 3MF',
+    message: ja
+      ? `${file}\n${count} 個のオブジェクト${skipped.length ? `\nインポートされない項目: ${skipped.map((s) => SKIPPED_JA[s] ?? s).join('、')}。` : ''}`
+      : `${file}\n${count} ${count === 1 ? 'object' : 'objects'}${skipped.length ? `\nNot imported: ${skipped.map((s) => SKIPPED[s] ?? s).join('; ')}.` : ''}`,
+    buttons: ja
+      ? [settings ? 'オブジェクトと設定をインポート' : 'オブジェクトをインポート', 'キャンセル']
+      : [settings ? 'Import objects and settings' : 'Import objects', 'Cancel'],
+    ...(settings
+      ? { alternative: ja ? 'オブジェクトのみインポート' : 'Import objects only' }
+      : allowNew ? { alternative: ja ? 'オブジェクトから新規プロジェクト' : 'New project from objects' } : {}),
+  }).then((v) => v === null ? null : settings ? (v === 'alternative' ? 'import' : 'settings') : v === 'alternative' ? 'new' : 'import');
+};
 
 function AskDialog({ a }: { a: Ask }) {
   const t = useT();

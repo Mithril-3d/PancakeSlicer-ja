@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n';
 import { useRef, useState } from 'react';
 import { openSlideOutEditor } from '../navigation';
 import { useStore } from '../state/store';
@@ -10,6 +11,7 @@ import { Picker, type PickerGroup, type PickerItem } from './picker/Picker';
 import { addPrintMaster, usePrintMasters } from '../profiles/print-catalog';
 import './process-settings.css';
 export function ProcessPresetPicker() {
+  const ja = useLocale() === 'ja';
   const process = useStore(s => s.process);
   useStore(s=>s.records); useStore(s=>s.printer);
   const none = useStore(() => listProfiles('process').length === 0), starters = usePrintMasters(none).data ?? [];
@@ -32,6 +34,6 @@ export function ProcessPresetPicker() {
   const [adding, setAdding] = useState(false), trigger = useRef<HTMLButtonElement>(null);
   return <AddPrintMenu anchor={trigger} open={adding} onOpenChange={setAdding} onOpen={(key) => requestPreset('process', 0, key)}
     onCreated={(key) => { requestPreset('process', 0, key); openSlideOutEditor('process', key); }}>
-    <div className="process-preset-picker"><Picker label="Print settings" value={process} sections groups={sameStateGroups('process', groups)} memory="orca.parity.process" onPick={pick} triggerProps={{ ref: trigger }} footer={[{ label: 'Add', run: () => requestAnimationFrame(() => setAdding(true)) }, presets('process', process)]}>{removed ? <><span className="pk-name pk-empty">Choose print settings</span><span className="pk-sub">{removed} was removed</span></> : pending ? <PickerSkeleton/> : <span className="pk-name">{info.name || 'Choose print settings'}</span>}</Picker></div>
+    <div className="process-preset-picker"><Picker label={ja ? '印刷設定' : 'Print settings'} value={process} sections groups={sameStateGroups('process', groups)} memory="orca.parity.process" onPick={pick} triggerProps={{ ref: trigger }} footer={[{ label: ja ? '追加' : 'Add', run: () => requestAnimationFrame(() => setAdding(true)) }, presets('process', process)]}>{removed ? <><span className="pk-name pk-empty">{ja ? '印刷設定を選択' : 'Choose print settings'}</span><span className="pk-sub">{ja ? `${removed} は削除されました` : `${removed} was removed`}</span></> : pending ? <PickerSkeleton/> : <span className="pk-name">{info.name || (ja ? '印刷設定を選択' : 'Choose print settings')}</span>}</Picker></div>
   </AddPrintMenu>;
 }

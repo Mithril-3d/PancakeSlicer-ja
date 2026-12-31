@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n';
 import { failureText } from '../api/access';
 import { Check } from './Check';
 import { useRef, useState } from 'react';
@@ -11,18 +12,22 @@ import { notice, noticeText, type NoticeKind } from '../notice-codes';
 import { fileAccept } from '../file-picker';
 
 const TYPE_NAME: Record<PresetType, string> = { machine: 'Printer', filament: 'Filament', process: 'Process' };
+const TYPE_NAME_JA: Record<PresetType, string> = { machine: 'プリンター', filament: 'フィラメント', process: 'プロセス' };
 const ACCEPT = ['json', 'zip', 'bbscfg', 'orca_printer', 'orca_filament', 'orca_bundle'].flatMap((ext) => [`.${ext}`, `.${ext.toUpperCase()}`]).join(',');
 const close = () => setState({ presetUx: null });
 
 type Row = ImportRow & { checked: boolean; result?: string; ok?: boolean;  added?: ImportRow['record']; addedNote?: string;
    pick?: string };
 type Match = NonNullable<ImportRow['matches']>[number];
-function editedAt(m: Match): string {
-  if (!m.edited) return `revision ${m.revision}`;
+function editedAt(m: Match, ja: boolean): string {
+  if (!m.edited) return ja ? `リビジョン ${m.revision}` : `revision ${m.revision}`;
   const at = new Date(m.edited), time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (ja) return `${at.toDateString() === new Date().toDateString() ? time : `${at.toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' })} ${time}`} に編集`;
   return `edited ${at.toDateString() === new Date().toDateString() ? time : `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`}`;
 }
-const differ = (m: Match) => m.differ === 0 ? 'no settings differ' : m.differ === 1 ? '1 setting differs' : `${m.differ} settings differ`;
+const differ = (m: Match, ja: boolean) => ja
+  ? (m.differ === 0 ? '設定の差異なし' : `${m.differ} 件の設定が異なります`)
+  : (m.differ === 0 ? 'no settings differ' : m.differ === 1 ? '1 setting differs' : `${m.differ} settings differ`);
 const skipped = (r: ImportRow) => ({ text: noticeText(r.code!, { note: r.note }), kind: notice(r.code!).kind });
 const KIND_CLASS: Partial<Record<NoticeKind, string>> = { error: 'np-error', warning: 'np-warn-text' };
 const importable = (r: ImportRow) => r.status !== 'unchanged' && r.status !== 'skip' && !!(r.record || r.physical);
@@ -49,6 +54,7 @@ const createImport = () => createMachine<ImportState, ImportEvent, ImportContext
 });
 
 export function ImportDialog() {
+  const ja = useLocale() === 'ja';
   const [machine] = useState(createImport);
   const { value, context: { rows, error } } = useMachine(machine);
   const busy = value === 'reading' || value === 'importing', done = value === 'imported';
@@ -63,7 +69,7 @@ export function ImportDialog() {
     const request = machine.get().context.request;
     try {
       machine.send({ type: 'PARSED', request, rows: (await planImport(list)).map((p) => ({ ...p, checked: importable(p), added: p.record, addedNote: p.note, pick: '' })) });
-    } catch (e) { machine.send({ type: 'READ_FAIL', request, error: failureText('Oops! Couldn\'t read those files', e) }); }
+    } catch (e) { machine.send({ type: 'READ_FAIL', request, error: failureText(ja ? 'ファイルを読み込めませんでした' : 'Oops! Couldn\'t read those files', e) }); }
   };
 
   const run = async () => {
@@ -72,48 +78,48 @@ export function ImportDialog() {
     const chosen=rows.filter(r=>r.checked && importable(r));
     try {
       const result=await applyImport(chosen);
-      machine.send({ type: 'IMPORTED', rows: rows.map(row=>chosen.includes(row) ? {...row,ok:true,result:row.status === 'replace' ? 'replaced' : 'imported'} : row) });
+      machine.send({ type: 'IMPORTED', rows: rows.map(row=>chosen.includes(row) ? {...row,ok:true,result:row.status === 'replace' ? (ja ? '置換済み' : 'replaced') : (ja ? 'インポート済み' : 'imported')} : row) });
       toast('profiles_imported', { profiles: result.profiles, connections: result.connections ?? 0, problems: result.problems.join('\n') });
     }catch(e){machine.send({ type: 'IMPORT_FAIL', rows: rows.map(row=>chosen.includes(row) ? {...row,ok:false,result:e instanceof Error ? e.message : String(e)} : row) });}
   };
 
   const count = rows?.filter((r) => r.checked && importable(r)).length ?? 0;
   return (
-    <Modal size="l" className="import-dialog" label="Import profiles" onClose={close}>
-      <ModalTitle title="Import profiles" onClose={close} />
+    <Modal size="l" className="import-dialog" label={ja ? 'プロファイルをインポート' : 'Import profiles'} onClose={close}>
+      <ModalTitle title={ja ? 'プロファイルをインポート' : 'Import profiles'} onClose={close} />
       <ModalBody className={`import-drop ${drag ? 'drag' : ''}`}>
         <div className="import-zone" onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(false); void read(e.dataTransfer.files); }}>
-          <span>Drop .json, .zip or .orca_* files here</span>
-          <button type="button" className="btn" onClick={() => input.current?.click()} disabled={busy}>Choose files…</button>
-          <input ref={input} type="file" multiple hidden accept={fileAccept(ACCEPT)} aria-label="Profile files" onChange={(e) => { if (e.target.files) void read(e.target.files); e.target.value = ''; }} />
+          <span>{ja ? '.json、.zip、.orca_* ファイルをここにドロップ' : 'Drop .json, .zip or .orca_* files here'}</span>
+          <button type="button" className="btn" onClick={() => input.current?.click()} disabled={busy}>{ja ? 'ファイルを選択…' : 'Choose files…'}</button>
+          <input ref={input} type="file" multiple hidden accept={fileAccept(ACCEPT)} aria-label={ja ? 'プロファイルファイル' : 'Profile files'} onChange={(e) => { if (e.target.files) void read(e.target.files); e.target.value = ''; }} />
         </div>
-        {busy && <div role="status">{value === 'importing' ? 'Importing…' : 'Reading…'}</div>}
+        {busy && <div role="status">{value === 'importing' ? (ja ? 'インポート中…' : 'Importing…') : (ja ? '読み込み中…' : 'Reading…')}</div>}
         {error && <p className="modal-error" role="alert">{error}</p>}
-        {rows && !rows.length && <p>Hmm, we didn't find any usable profiles inside those files.</p>}
+        {rows && !rows.length && <p>{ja ? 'これらのファイル内に使用可能なプロファイルが見つかりませんでした。' : "Hmm, we didn't find any usable profiles inside those files."}</p>}
         {rows && rows.length > 0 && (
           <div className="diff-scroll">
             <table className="np-table">
-              <thead><tr><th><Check aria-label="Select all" disabled={done || busy} checked={rows.every((r) => r.checked || !importable(r))}
+              <thead><tr><th><Check aria-label={ja ? 'すべて選択' : 'Select all'} disabled={done || busy} checked={rows.every((r) => r.checked || !importable(r))}
                 onCheckedChange={(next) => setRows(rows.map((r) => ({ ...r, checked: importable(r) && next })))} /></th>
-                <th>Preset</th><th>Type</th><th>Starts from</th><th>{done ? 'Result' : 'Action'}</th></tr></thead>
+                <th>{ja ? 'プリセット' : 'Preset'}</th><th>{ja ? '種類' : 'Type'}</th><th>{ja ? 'ベース' : 'Starts from'}</th><th>{done ? (ja ? '結果' : 'Result') : (ja ? '操作' : 'Action')}</th></tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={`${r.file}:${i}`}>
-                  <td><Check aria-label={`Import ${r.name}`} disabled={!importable(r) || done || busy} checked={r.checked}
+                  <td><Check aria-label={ja ? `${r.name} をインポート` : `Import ${r.name}`} disabled={!importable(r) || done || busy} checked={r.checked}
                     onCheckedChange={(next) => setRows(rows.map((x, j) => (j === i ? { ...x, checked: next } : x)))} /></td>
                   <td>{r.name}</td>
-                  <td>{r.type ? TYPE_NAME[r.type] : r.physical ? 'Physical printer' : '—'}</td>
+                  <td>{r.type ? (ja ? TYPE_NAME_JA : TYPE_NAME)[r.type] : r.physical ? (ja ? '物理プリンター' : 'Physical printer') : '—'}</td>
                   <td>{r.basis ?? ''}</td>
                   <td className={r.ok === false ? 'np-error' : r.status === 'skip' ? KIND_CLASS[skipped(r).kind] : r.status === 'replace' && !done ? 'np-warn-text' : undefined}>
-                    {done || r.ok === false ? (r.result ?? (r.status === 'unchanged' ? 'unchanged' : r.status === 'skip' ? skipped(r).text : 'not selected'))
-                      : r.status === 'unchanged' ? 'unchanged' : r.status === 'skip' ? skipped(r).text : r.pick || r.matches?.length ? r.note : `${r.status === 'replace' ? 'overwrite' : 'import'}${r.note ? ` (${r.note})` : ''}`}
-                    {r.matches && r.matches.length > 0 && !done && <Dropdown className="combo" aria-label={`What ${r.name} does`} value={r.pick ?? ''}
-                      options={[{ value: '', label: 'Add as new' }, ...r.matches.map((m) => ({ value: m.id, label: `Replace ${m.name}, ${editedAt(m)}, ${differ(m)}` }))]}
+                    {done || r.ok === false ? (r.result ?? (r.status === 'unchanged' ? (ja ? '変更なし' : 'unchanged') : r.status === 'skip' ? skipped(r).text : (ja ? '未選択' : 'not selected')))
+                      : r.status === 'unchanged' ? (ja ? '変更なし' : 'unchanged') : r.status === 'skip' ? skipped(r).text : r.pick || r.matches?.length ? r.note : `${r.status === 'replace' ? (ja ? '上書き' : 'overwrite') : (ja ? 'インポート' : 'import')}${r.note ? ` (${r.note})` : ''}`}
+                    {r.matches && r.matches.length > 0 && !done && <Dropdown className="combo" aria-label={ja ? `${r.name} の処理` : `What ${r.name} does`} value={r.pick ?? ''}
+                      options={[{ value: '', label: ja ? '新規として追加' : 'Add as new' }, ...r.matches.map((m) => ({ value: m.id, label: ja ? `${m.name} を置換（${editedAt(m, ja)}・${differ(m, ja)}）` : `Replace ${m.name}, ${editedAt(m, ja)}, ${differ(m, ja)}` }))]}
                       onValueChange={(pick) => setRows(rows.map((x, j) => { if (j !== i) return x; const m = x.matches?.find((y) => y.id === pick);
                         const status = m ? 'replace' as const : 'new' as const;
-                        const note = !m ? x.addedNote : `Replaces ${m.name} (${editedAt(m)})`;
+                        const note = !m ? x.addedNote : ja ? `${m.name} を置換（${editedAt(m, ja)}）` : `Replaces ${m.name} (${editedAt(m, ja)})`;
                         return { ...x, pick, record: m ? m.record : x.added, status, note, checked: true }; }))}/>}
-                    {r.notStored.length > 0 && <details className="import-not-stored"><summary>{r.notStored.length} not stored</summary><ul>{r.notStored.map((k) => <li key={k}>{k}</li>)}</ul></details>}
+                    {r.notStored.length > 0 && <details className="import-not-stored"><summary>{ja ? `${r.notStored.length} 件は未保存` : `${r.notStored.length} not stored`}</summary><ul>{r.notStored.map((k) => <li key={k}>{k}</li>)}</ul></details>}
                   </td>
                 </tr>
               ))}</tbody>
@@ -122,8 +128,8 @@ export function ImportDialog() {
         )}
       </ModalBody>
       <ModalFooter>
-        <button type="button" className="btn" onClick={close}>{done ? 'Close' : 'Cancel'}</button>
-        {!done && <button type="button" className="btn-primary" disabled={busy || !count} onClick={() => void run()}>{!count ? 'Import' : count === 1 ? 'Import 1 profile' : `Import ${count} profiles`}</button>}
+        <button type="button" className="btn" onClick={close}>{done ? (ja ? '閉じる' : 'Close') : (ja ? 'キャンセル' : 'Cancel')}</button>
+        {!done && <button type="button" className="btn-primary" disabled={busy || !count} onClick={() => void run()}>{!count ? (ja ? 'インポート' : 'Import') : ja ? `${count} 件のプロファイルをインポート` : count === 1 ? 'Import 1 profile' : `Import ${count} profiles`}</button>}
       </ModalFooter>
     </Modal>
   );
@@ -132,6 +138,10 @@ export function ImportDialog() {
 const KINDS: [ExportKind, string][] = [
   ['printer_bundle', 'Printer bundle (.orca_printer)'], ['filament_bundle', 'Filament bundle (.orca_filament)'],
   ['printer', 'Printers (.zip)'], ['filament', 'Filaments (.zip)'], ['process', 'Print settings (.zip)'],
+];
+const KINDS_JA: [ExportKind, string][] = [
+  ['printer_bundle', 'プリンターバンドル (.orca_printer)'], ['filament_bundle', 'フィラメントバンドル (.orca_filament)'],
+  ['printer', 'プリンター (.zip)'], ['filament', 'フィラメント (.zip)'], ['process', '印刷設定 (.zip)'],
 ];
 
 type ExportState = 'choosing' | 'exporting' | 'failed';
@@ -146,6 +156,7 @@ const createExport = () => createMachine<ExportState, ExportEvent, { error: stri
 });
 
 export function ExportDialog() {
+  const ja = useLocale() === 'ja';
   const records = useStore((s) => s.records);
   const [machine] = useState(createExport);
   const { value, context: { error } } = useMachine(machine);
@@ -163,33 +174,33 @@ export function ExportDialog() {
       if (kind === 'printer_bundle' || kind === 'filament_bundle') for (const id of ids) await exportProfiles({ kind, ids: [id] });
       else await exportProfiles({ kind, ids });
       machine.send({ type: 'DONE' });
-      toast('exported_xx', { selectedCount: selected.length, value: kind.endsWith('bundle') ? 'bundle' : 'preset', value2: selected.length === 1 ? '' : 's' });
+      toast('exported_xx', { selectedCount: selected.length, value: kind.endsWith('bundle') ? (ja ? 'バンドル' : 'bundle') : (ja ? 'プリセット' : 'preset'), value2: ja ? '' : selected.length === 1 ? '' : 's' });
       close();
     } catch (e) { machine.send({ type: 'FAIL', error: e instanceof Error ? e.message : String(e) }); }
   };
   const busy = value === 'exporting';
   return (
-    <Modal size="m" className="export-dialog" label="Export profiles" onClose={close}>
-      <ModalTitle title="Export profiles" onClose={close} />
+    <Modal size="m" className="export-dialog" label={ja ? 'プロファイルをエクスポート' : 'Export profiles'} onClose={close}>
+      <ModalTitle title={ja ? 'プロファイルをエクスポート' : 'Export profiles'} onClose={close} />
       <ModalBody>
-        <label className="form-row"><span>Export as</span>
-          <Dropdown className="combo" value={kind} disabled={busy} onValueChange={(k) => edit(() => { setKind(k as ExportKind); setPicked(new Set()); })} options={KINDS.map(([k, label]) => ({ value: k, label }))} /></label>
-        {choices.length === 0 ? <p>You don't have any saved profiles of this type yet.</p> : <div className="modal-pick">
+        <label className="form-row"><span>{ja ? 'エクスポート形式' : 'Export as'}</span>
+          <Dropdown className="combo" value={kind} disabled={busy} onValueChange={(k) => edit(() => { setKind(k as ExportKind); setPicked(new Set()); })} options={(ja ? KINDS_JA : KINDS).map(([k, label]) => ({ value: k, label }))} /></label>
+        {choices.length === 0 ? <p>{ja ? 'この種類の保存済みプロファイルはまだありません。' : "You don't have any saved profiles of this type yet."}</p> : <div className="modal-pick">
           <div className="modal-pick-head">
-            <button type="button" className="link" disabled={busy} onClick={() => edit(() => setPicked(new Set(choices.map((c) => c.id))))}>Select all</button>
-            <button type="button" className="link" disabled={busy} onClick={() => edit(() => setPicked(new Set()))}>Clear</button>
+            <button type="button" className="link" disabled={busy} onClick={() => edit(() => setPicked(new Set(choices.map((c) => c.id))))}>{ja ? 'すべて選択' : 'Select all'}</button>
+            <button type="button" className="link" disabled={busy} onClick={() => edit(() => setPicked(new Set()))}>{ja ? 'クリア' : 'Clear'}</button>
           </div>
-          <div className="modal-pick-list" role="group" aria-label="Profiles to export">{choices.map((c) => (
+          <div className="modal-pick-list" role="group" aria-label={ja ? 'エクスポートするプロファイル' : 'Profiles to export'}>{choices.map((c) => (
             <label key={c.id} className="modal-check"><Check checked={picked.has(c.id)} disabled={busy}
               onCheckedChange={(checked) => edit(() => { const next = new Set(picked); if (checked) next.add(c.id); else next.delete(c.id); setPicked(next); })} /><span data-full-text={c.name}>{c.name}</span></label>
           ))}</div>
         </div>}
-        {busy && <div role="status">Exporting…</div>}
+        {busy && <div role="status">{ja ? 'エクスポート中…' : 'Exporting…'}</div>}
         {error && <p className="modal-error" role="alert">{error}</p>}
       </ModalBody>
-      <ModalFooter lead={choices.length > 0 && `${selected.length} of ${choices.length}`}>
-        <button type="button" className="btn" onClick={close}>Cancel</button>
-        <button type="button" className="btn-primary" data-output disabled={!selected.length || busy} onClick={() => void run()}>Export</button>
+      <ModalFooter lead={choices.length > 0 && (ja ? `${selected.length} / ${choices.length} 件選択` : `${selected.length} of ${choices.length}`)}>
+        <button type="button" className="btn" onClick={close}>{ja ? 'キャンセル' : 'Cancel'}</button>
+        <button type="button" className="btn-primary" data-output disabled={!selected.length || busy} onClick={() => void run()}>{ja ? 'エクスポート' : 'Export'}</button>
       </ModalFooter>
     </Modal>
   );

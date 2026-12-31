@@ -1,3 +1,4 @@
+import { getLocale, useLocale } from '../i18n';
 import { OrderBar } from './OrderBar';
 import { phoneSheetQuery } from '../workspace-sheet';
 import { Skeleton } from './Skeleton';
@@ -96,7 +97,7 @@ function startLoad(src: MovesSource) {
     header: (d) => { if (!mine(d)) return; note(d); live?.header(d); },
     chunk: (d) => { if (!mine(d)) return; note(d); live?.chunk(d); viewerFirstMoves(src.key, d.loaded); },
     done: (d) => mine(d) && (live ? live.done(d) : viewerReady(src.key, d.loaded)),
-    error: (d) => mine(d) && (live ? live.error(d) : viewerError(src.key, d.error ?? 'Oops! Couldn\'t load the 3D preview')),
+    error: (d) => mine(d) && (live ? live.error(d) : viewerError(src.key, d.error ?? (getLocale() === 'ja' ? '3Dプレビューを読み込めませんでした' : 'Oops! Couldn\'t load the 3D preview'))),
   };
   const handle = takeStandby(src.key, handlers) ?? loadMoves(src, handlers, src.key.startsWith('job:') ? getState().job.colours ?? jobColours() : undefined);
   current = { key: src.key, file: src.file, ...handle };
@@ -151,6 +152,7 @@ export interface PreviewUi {
 }
 
 export function PreviewView() {
+  const ja = useLocale() === 'ja';
   const job = useStore((s) => s.job);
   const objects = useStore((s) => s.objects);
   const host = useRef<HTMLDivElement>(null);
@@ -186,7 +188,7 @@ export function PreviewView() {
     const cells = !busy && scene ? grid : null;
     if (cells) {
       const cell = scene!.pickSurface(x, y);
-      return setTip(cell < 0 ? null : { title: `Top error ${Math.round(cells.rms[cell] * 1000)} µm`, body: '', x, y });
+      return setTip(cell < 0 ? null : { title: ja ? `上面誤差 ${Math.round(cells.rms[cell] * 1000)} µm` : `Top error ${Math.round(cells.rms[cell] * 1000)} µm`, body: '', x, y });
     }
     if (ui.view !== 'nonplanar' || busy || !scene || !data?.states) return tip && setTip(null);
     const id = hover.current.pick(data, scene.camera, r.width, r.height, drawRange.current, ui.vis.hiddenRoles, x, y);
@@ -278,7 +280,7 @@ export function PreviewView() {
     },
     error: (d) => {
       sceneRef.current?.clear();
-      if (current) viewerError(current.key, d.error ?? 'Oops! Couldn\'t load the 3D preview');
+      if (current) viewerError(current.key, d.error ?? (getLocale() === 'ja' ? '3Dプレビューを読み込めませんでした' : 'Oops! Couldn\'t load the 3D preview'));
       setData(d);
       bump();
     },
@@ -515,7 +517,7 @@ export function PreviewView() {
   };
   const jumpToLayer = () => {
     if (!layerCount) return;
-    void numberDialog('Jump to layer', `Jump to layer (1–${layerCount}):`, hi + 1, 1, layerCount).then((n) => {
+    void numberDialog(ja ? 'レイヤーへ移動' : 'Jump to layer', ja ? `移動先レイヤー (1–${layerCount}):` : `Jump to layer (1–${layerCount}):`, hi + 1, 1, layerCount).then((n) => {
       if (n === null) return;
       setLayers(([a]) => [Math.min(a, n - 1), n - 1]);
       setMovePos(null);
@@ -595,14 +597,19 @@ export function PreviewView() {
       setExtendTick((t) => t + 1);
     } else setUi((u) => ({ ...u, view: 'feature' }));
   }, [data, ui.view]);
-  const status = job.state === 'running' || job.state === 'submitting'
+  const statusKind = job.state === 'running' || job.state === 'submitting'
     ? null
     : !data && !source() && !dropped
-    ? job.state === 'done' || methods ? null : objects.length ? 'Not sliced yet' : 'Plate is empty'
-    : data?.error
+    ? job.state === 'done' || methods ? null : objects.length ? 'not_sliced' : 'empty'
+    : data?.error ? 'error' : null;
+  const status = statusKind === 'not_sliced'
+    ? (ja ? 'まだスライスされていません' : 'Not sliced yet')
+    : statusKind === 'empty'
+    ? (ja ? 'プレートが空です' : 'Plate is empty')
+    : statusKind === 'error' && data?.error
       ? /^404 /.test(data.error)
-        ? 'The slicing service didn\'t generate 3D preview data for this job, but you can still export your sliced file!'
-        : `Oops! Couldn't load toolpaths: ${data.error}`
+        ? (ja ? 'スライスサービスはこのジョブの3Dプレビューデータを生成しませんでしたが、スライス済みファイルはエクスポートできます。' : 'The slicing service didn\'t generate 3D preview data for this job, but you can still export your sliced file!')
+        : (ja ? `ツールパスを読み込めませんでした: ${data.error}` : `Oops! Couldn't load toolpaths: ${data.error}`)
       : null;
 
   return (
@@ -645,12 +652,12 @@ export function PreviewView() {
           {tip.body && <div>{tip.body}</div>}
         </div>
       )}
-      {restoring && <div className="preview-status" role="status"><span>Restoring the 3D view…</span></div>}
+      {restoring && <div className="preview-status" role="status"><span>{ja ? '3Dビューを復元中…' : 'Restoring the 3D view…'}</span></div>}
       {status && !restoring && (
         <div className="preview-status" role="status">
           <span>{status}</span>
-          {status === 'Not sliced yet' && <button type="button" className="btn-primary" onClick={() => void slice()}>Slice plate</button>}
-          {status === 'Plate is empty' && <button type="button" className="btn-primary" onClick={() => { setState({ tab: 'prepare' }); openFileDialog(); }}>Add model</button>}
+          {statusKind === 'not_sliced' && <button type="button" className="btn-primary" onClick={() => void slice()}>{ja ? 'プレートをスライス' : 'Slice plate'}</button>}
+          {statusKind === 'empty' && <button type="button" className="btn-primary" onClick={() => { setState({ tab: 'prepare' }); openFileDialog(); }}>{ja ? 'モデルを追加' : 'Add model'}</button>}
         </div>
       )}
       {data?.header && (
@@ -670,7 +677,7 @@ export function PreviewView() {
         />
       )}
       {job.state === 'done' && !methods && !data?.header && !data?.error && (
-        <div className={phoneSheetQuery.matches ? 'legend closed' : 'legend'} role="status" aria-busy="true" aria-label="Loading toolpaths">
+        <div className={phoneSheetQuery.matches ? 'legend closed' : 'legend'} role="status" aria-busy="true" aria-label={ja ? 'ツールパスを読み込み中' : 'Loading toolpaths'}>
           <div className="lg-head"><Skeleton width={88} height={14} style={{ margin: '7px 0' }} /></div>
           {!phoneSheetQuery.matches && <><div className="lg-summary">
             {[0, 1].map((i) => <div key={i} className="lg-stat"><Skeleton width={84} height={22} style={{ margin: '2px 0' }} /><Skeleton width={56} height={10} style={{ margin: '3px 0' }} /></div>)}
@@ -681,7 +688,7 @@ export function PreviewView() {
         </div>
       )}
       {methods && !data?.header && (
-        <div className="legend" aria-label="Legend">
+        <div className="legend" aria-label={ja ? '凡例' : 'Legend'}>
           <div className="lg-head"><Suspense fallback={null}><DoneMethods /></Suspense></div>
           <div className="lg-scroll">{explainKey}</div>
         </div>

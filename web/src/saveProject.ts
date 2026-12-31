@@ -5,6 +5,7 @@ import { markSaved, snapshot } from './state/history';
 import { output } from './flow/output';
 import type { OperationTicket } from './flow/operation';
 import { waitForJob } from './flow/job';
+import { getLocale } from './i18n';
 
 
 export async function projectBlob(s: State, task?: OperationTicket): Promise<Blob> {
@@ -35,8 +36,9 @@ export async function saveProject(as = false) {
   const first = s.objects[0] ?? s.projectPlates.flatMap((p) => p.objects)[0];
   let name = s.projectName ?? (first.name.replace(/\.(stl|obj|3mf)$/i, '') + '.3mf');
   if (as) {
-    const proposed = await promptDialog('Save Project as', name, (v) => !v.replace(/\.3mf$/i, '').trim() ? 'Enter a name.'
-      : new TextEncoder().encode(v.replace(/\.3mf$/i, '') + '.3mf').length > 240 ? 'Whoa, that name\'s a bit too long for a file — trim it down a little!' : null);
+    const ja = getLocale() === 'ja';
+    const proposed = await promptDialog(ja ? '名前を付けてプロジェクトを保存' : 'Save Project as', name, (v) => !v.replace(/\.3mf$/i, '').trim() ? (ja ? '名前を入力してください。' : 'Enter a name.')
+      : new TextEncoder().encode(v.replace(/\.3mf$/i, '') + '.3mf').length > 240 ? (ja ? 'ファイル名が長すぎます。もう少し短くしてください。' : 'Whoa, that name\'s a bit too long for a file — trim it down a little!') : null);
     if (!proposed) return;
     name = proposed;
   }

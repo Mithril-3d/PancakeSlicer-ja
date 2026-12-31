@@ -1,3 +1,4 @@
+import { getLocale } from '../i18n';
 import type { PresetType } from '../api/types';
 import { switchPreset } from '../actions';
 import { getState, setState, toast } from '../state/store';
@@ -7,10 +8,15 @@ import { saveDiscardDialog } from './Ask';
 import { reviewChanges } from '../profiles/PresetBar';
 
 export async function requestPreset(type: PresetType, slot: number, name: string) {
+  const ja = getLocale() === 'ja';
   if (type === 'machine') {
     const s = getState(), unsaved = selectChanges(s, 'machine', 0).filter((c) => c.scope === 'project').length, current = profileInfo(s, 'machine', s.printer).name;
     if (unsaved) {
-      const choice = await saveDiscardDialog('Unsaved printer changes', `${current} has ${unsaved} unsaved change${unsaved === 1 ? '' : 's'}. Save ${unsaved === 1 ? 'it' : 'them'} to ${current} before switching printers?`, `Save to ${current}`);
+      const choice = await saveDiscardDialog(
+        ja ? 'プリンターの変更が未保存です' : 'Unsaved printer changes',
+        ja ? `${current} に未保存の変更が ${unsaved} 件あります。プリンターを切り替える前に ${current} に保存しますか？` : `${current} has ${unsaved} unsaved change${unsaved === 1 ? '' : 's'}. Save ${unsaved === 1 ? 'it' : 'them'} to ${current} before switching printers?`,
+        ja ? `${current} に保存` : `Save to ${current}`,
+      );
       if (!choice) return;
       if (choice === 'save') try { await saveToProfile('machine', 0); } catch (e) { toast('presetcombo_failed', { detail: e instanceof Error ? e.message : String(e) }); return; }
     }
@@ -34,8 +40,8 @@ export async function requestPreset(type: PresetType, slot: number, name: string
       reviewSlot = Math.max(0, s.projectPresets?.filaments.findIndex((f) => Object.keys(f).length) ?? 0);
     }
   }
-  toast('changes_keptx', { kept, value: dropped ? `${SEP}${dropped} unavailable` : '' }, { action: {
-    label: 'Review', run: () => reviewChanges(reviewType, reviewSlot),
+  toast('changes_keptx', { kept, value: dropped ? `${SEP}${ja ? `${dropped} 件は利用不可` : `${dropped} unavailable`}` : '' }, { action: {
+    label: ja ? '確認' : 'Review', run: () => reviewChanges(reviewType, reviewSlot),
   } });
 }
 

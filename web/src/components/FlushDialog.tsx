@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Dropdown } from './Dropdown';
+import { useLocale } from '../i18n';
 import { printerPreset } from '../state/store';
 import { extruderLabel } from '../multinozzle/config';
 import { nozzleCount } from '../profiles/view';
@@ -25,6 +26,7 @@ export function FlushDialog() {
 }
 
 function FlushTable() {
+  const ja = useLocale() === 'ja';
   const s = useStore((st) => st);
   const [nozzle, setNozzle] = useState(0);
   const count = nozzleCount(s);
@@ -67,12 +69,12 @@ function FlushTable() {
   const outOfRange = raw.slice(offset, offset + n * n).some((_, i) => Math.floor(i / n) !== i % n && (shown(i) < minVol || shown(i) > MAX_FLUSH_VOLUME));
 
   return (
-    <Modal size={n > 6 ? 'l' : 'm'} label="Flushing volumes" onClose={close}>
-        <ModalTitle title="Flushing volumes" onClose={close} />
+    <Modal size={n > 6 ? 'l' : 'm'} label={ja ? 'パージ量' : 'Flushing volumes'} onClose={close}>
+        <ModalTitle title={ja ? 'パージ量' : 'Flushing volumes'} onClose={close} />
         <ModalBody>
-          {count > 1 && <label className="form-row"><span>Nozzle</span><Dropdown className="combo" aria-label="Flushing nozzle" value={String(nozzle)} onValueChange={(value) => setNozzle(Number(value))}
+          {count > 1 && <label className="form-row"><span>{ja ? 'ノズル' : 'Nozzle'}</span><Dropdown className="combo" aria-label={ja ? 'パージ対象のノズル' : 'Flushing nozzle'} value={String(nozzle)} onValueChange={(value) => setNozzle(Number(value))}
             options={Array.from({ length: count }, (_, i) => ({ value: String(i), label: extruderLabel(i, count, printerPreset(s)?.vendor === 'BBL') }))} /></label>}
-          <label className="form-row"><span>Multiplier</span>
+          <label className="form-row"><span>{ja ? '倍率' : 'Multiplier'}</span>
             <input type="number" step="0.1" min={MULTIPLIER_RANGE[0]} max={MULTIPLIER_RANGE[1]} className={`text num multiplier-input ${mult !== 1 ? 'changed' : ''}`}
               value={multText} onChange={(e) => onMult(e.target.value)} /></label>
           <div className="flush-scroll">
@@ -80,17 +82,17 @@ function FlushTable() {
               <thead>
                 <tr>
                   <th>
-                    <span className="flush-corner" aria-label="From / to" />
+                    <span className="flush-corner" aria-label={ja ? '切り替え元 / 切り替え先' : 'From / to'} />
                   </th>
                   {colours.map((c, j) => (
-                    <th key={j} aria-label={`To filament ${slots[j] + 1}`}><SlotChip n={slots[j] + 1} colour={c} /></th>
+                    <th key={j} aria-label={ja ? `切り替え先フィラメント ${slots[j] + 1}` : `To filament ${slots[j] + 1}`}><SlotChip n={slots[j] + 1} colour={c} /></th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {colours.map((c, i) => (
                   <tr key={i}>
-                    <th aria-label={`From filament ${slots[i] + 1}`}><SlotChip n={slots[i] + 1} colour={c} /></th>
+                    <th aria-label={ja ? `切り替え元フィラメント ${slots[i] + 1}` : `From filament ${slots[i] + 1}`}><SlotChip n={slots[i] + 1} colour={c} /></th>
                     {colours.map((_, j) => {
                       const k = i * n + j;
                       const v = i === j ? 0 : shown(k);
@@ -104,7 +106,7 @@ function FlushTable() {
                             value={v}
                             readOnly={i === j}
                             onChange={(e) => onCell(k, e.target.value)}
-                            aria-label={`from ${slots[i] + 1} to ${slots[j] + 1}`}
+                            aria-label={ja ? `フィラメント ${slots[i] + 1} から ${slots[j] + 1} へ` : `from ${slots[i] + 1} to ${slots[j] + 1}`}
                           />
                         </td>
                       );
@@ -114,11 +116,11 @@ function FlushTable() {
               </tbody>
             </table>
           </div>
-          <p className={outOfRange ? 'modal-error' : 'flush-note'} role={outOfRange ? 'alert' : undefined}>mm³ flushed when switching from row to column, typically {minVol}–{TYPICAL_MAX_FLUSH_VOLUME}</p>
+          <p className={outOfRange ? 'modal-error' : 'flush-note'} role={outOfRange ? 'alert' : undefined}>{ja ? `行から列へフィラメントを切り替える際のパージ量（mm³）。通常は ${minVol}～${TYPICAL_MAX_FLUSH_VOLUME}` : `mm³ flushed when switching from row to column, typically ${minVol}–${TYPICAL_MAX_FLUSH_VOLUME}`}</p>
         </ModalBody>
-        <ModalFooter lead={<button type="button" className="btn-ghost" onClick={() => setRaw((values) => values.map((old, i) => i >= offset && i < offset + n * n ? auto[i - offset] : old))}>Recalculate</button>}>
-          <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={save}>Save</button>
+        <ModalFooter lead={<button type="button" className="btn-ghost" onClick={() => setRaw((values) => values.map((old, i) => i >= offset && i < offset + n * n ? auto[i - offset] : old))}>{ja ? '再計算' : 'Recalculate'}</button>}>
+          <button type="button" className="btn" onClick={close}>{ja ? 'キャンセル' : 'Cancel'}</button>
+          <button type="button" className="btn-primary" onClick={save}>{ja ? '保存' : 'Save'}</button>
         </ModalFooter>
     </Modal>
   );

@@ -3,6 +3,7 @@ import { Check } from '../components/Check';
 import { DynamicBadge } from '../components/DynamicBadge';
 import { ProblemLine } from './RecordProblem';
 import type { SelectionEvent } from './selection';
+import { useLocale } from '../i18n';
 
 export interface ManagerProfileRowItem {
   key: string;
@@ -43,6 +44,7 @@ export const ManagerProfileRow = memo(function ManagerProfileRow({ item, listId,
   selectable?: boolean;
   dispatch(event: SelectionEvent): void;
 }) {
+  const ja = useLocale() === 'ja';
   const [failedCover,setFailedCover]=useState<string>();
   const [head,tail]=splitName(item.name);
   const label=<span role="gridcell" className="pf-row-label"><span className="pf-item-name" {...(item.lead !== undefined && item.fullName && item.fullName !== item.name ? {'data-truncated': 'true', 'data-full-text': item.fullName} : {})}>{head && <span className="pf-name-head">{head}</span>}<span className="pf-name-tail">{tail}</span></span>{item.dynamic && <DynamicBadge/>}
@@ -51,7 +53,7 @@ export const ManagerProfileRow = memo(function ManagerProfileRow({ item, listId,
     data-invalid={item.problem ? true : undefined} className={`pf-item pf-selectable${open ? ' is-on' : selected ? ' is-checked' : ''}`} tabIndex={focused ? 0 : -1}
     onMouseDown={event => { if (event.shiftKey) event.preventDefault(); }}
     onClick={event => dispatch({ type: 'CLICK', key: item.key, toggle: selectable && (event.ctrlKey || event.metaKey), shift: selectable && event.shiftKey })}>
-    {selectable && <span role="gridcell" className="pf-row-check"><Check aria-label={`Select ${item.fullName ?? item.name}`} checked={selected}
+    {selectable && <span role="gridcell" className="pf-row-check"><Check aria-label={ja ? `${item.fullName ?? item.name} を選択` : `Select ${item.fullName ?? item.name}`} checked={selected}
       onClick={event => event.stopPropagation()} onCheckedChange={() => dispatch({ type: 'CLICK', key: item.key, toggle: true })}/></span>}
     
     {item.cover !== undefined && <span role="gridcell" className="pf-row-cover">{item.cover && failedCover !== item.cover ? <img src={item.cover} alt="" width={52} height={52} loading="lazy" decoding="async" onError={()=>setFailedCover(item.cover ?? undefined)}/> : null}</span>}

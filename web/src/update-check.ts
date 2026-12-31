@@ -31,7 +31,7 @@ const demoUpdate = () => { try { return localStorage.getItem(DEMO) === '1'; } ca
 
 function semver(tag: string): number[] | null {
   const m = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/.exec(tag.trim());
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? 0 : 1] : null;
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] && !/^-ja/.test(m[4]) ? 0 : 1] : null;
 }
 const newer = (tag: string, than: string) => {
   const a = semver(tag), b = semver(than);
